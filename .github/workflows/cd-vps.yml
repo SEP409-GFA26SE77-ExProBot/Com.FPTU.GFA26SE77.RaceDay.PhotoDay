@@ -65,7 +65,19 @@ jobs:
             git checkout master
             git pull --ff-only origin master
 
-            docker build -t raceday-photo-ocr:latest .
+            TORCH_INDEX="${{ secrets.PHOTO_OCR_TORCH_INDEX_URL || '' }}"
+            GPU_FLAG=""
+            if command -v nvidia-smi >/dev/null 2>&1 && docker info 2>/dev/null | grep -qi "nvidia"; then
+              GPU_FLAG="--gpus all"
+              if [ -z "$TORCH_INDEX" ]; then
+                TORCH_INDEX="https://download.pytorch.org/whl/cu121"
+              fi
+            fi
+            if [ -z "$TORCH_INDEX" ]; then
+              TORCH_INDEX="https://download.pytorch.org/whl/cpu"
+            fi
+
+            docker build --build-arg "TORCH_INDEX_URL=$TORCH_INDEX" -t raceday-photo-ocr:latest .
 
             NET_FLAG=""
             if docker network inspect deploy_default >/dev/null 2>&1; then
@@ -74,17 +86,18 @@ jobs:
 
             docker rm -f photo-ocr 2>/dev/null || true
             docker run -d --name photo-ocr --restart unless-stopped \
+              $GPU_FLAG \
               $NET_FLAG \
               -p 127.0.0.1:8089:8089 \
-              --memory 3584m \
-              --cpus 2.5 \
+              --memory 4608m \
+              --cpus 3.8 \
               -v deploy_photo_ocr_cache:/root/.paddlex \
               -v deploy_photo_ocr_ultralytics:/root/.config/Ultralytics \
               -e OCR_SERVICE_KEY="${{ secrets.OCR_SERVICE_KEY || 'dev-ocr-key-change-me' }}" \
               -e OCR_AUTH_DISABLED=false \
               -e OCR_MOCK=0 \
               -e OCR_DEVICE=auto \
-              -e MAX_INFLIGHT=2 \
+              -e MAX_INFLIGHT=3 \
               -e MAX_IMAGE_SIDE=1280 \
               -e OCR_WARMUP_ON_START=true \
               raceday-photo-ocr:latest
