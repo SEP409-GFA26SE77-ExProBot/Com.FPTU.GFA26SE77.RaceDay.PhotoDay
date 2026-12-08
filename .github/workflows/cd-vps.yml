@@ -1,0 +1,103 @@
+name: Photo OCR CD (Deploy VPS)
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - '**.md'
+      - 'doc/**'
+      - 'note/**'
+      - 'rule_design/**'
+  workflow_dispatch:
+
+concurrency:
+  group: photo-ocr-cd-vps
+  cancel-in-progress: false
+
+jobs:
+  test-before-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install lightweight test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install fastapi "uvicorn[standard]" pydantic pydantic-settings httpx Pillow numpy imagehash python-multipart pytest
+
+      - name: Run pytest
+        working-directory: src
+        run: python -m pytest -v
+
+  deploy-vps:
+    needs: test-before-deploy
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Deploy Photo OCR to VPS via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          command_timeout: 20m
+          script: |
+            set -euo pipefail
+            APP_DIR="${{ secrets.VPS_OCR_APP_DIR || '/root/SEP/Com.FPTU.GFA26SE77.RaceDay.PhotoDay' }}"
+
+            if [ ! -d "$APP_DIR/.git" ]; then
+              mkdir -p "$(dirname "$APP_DIR")"
+              git clone -b master https://github.com/SEP409-GFA26SE77-ExProBot/Com.FPTU.GFA26SE77.RaceDay.PhotoDay.git "$APP_DIR"
+            fi
+
+            cd "$APP_DIR"
+            git fetch origin master
+            git checkout master
+            git pull --ff-only origin master
+
+            docker build -t raceday-photo-ocr:latest .
+
+            NET_FLAG=""
+            if docker network inspect deploy_default >/dev/null 2>&1; then
+              NET_FLAG="--network deploy_default --network-alias photo-ocr"
+            fi
+
+            docker rm -f photo-ocr 2>/dev/null || true
+            docker run -d --name photo-ocr --restart unless-stopped \
+              $NET_FLAG \
+              -p 127.0.0.1:8089:8089 \
+              --memory 3584m \
+              --cpus 2.5 \
+              -v deploy_photo_ocr_cache:/root/.paddlex \
+              -v deploy_photo_ocr_ultralytics:/root/.config/Ultralytics \
+              -e OCR_SERVICE_KEY="${{ secrets.OCR_SERVICE_KEY || 'dev-ocr-key-change-me' }}" \
+              -e OCR_AUTH_DISABLED=false \
+              -e OCR_MOCK=0 \
+              -e OCR_DEVICE=auto \
+              -e MAX_INFLIGHT=2 \
+              -e MAX_IMAGE_SIDE=1280 \
+              -e OCR_WARMUP_ON_START=true \
+              raceday-photo-ocr:latest
+
+            for i in $(seq 1 90); do
+              if curl -fsS http://127.0.0.1:8089/healthz >/dev/null; then
+                echo "Photo OCR healthy!"
+                docker image prune -f >/dev/null 2>&1 || true
+                exit 0
+              fi
+              sleep 2
+            done
+
+            echo "Photo OCR failed healthcheck!"
+            docker logs --tail 80 photo-ocr
+            exit 1

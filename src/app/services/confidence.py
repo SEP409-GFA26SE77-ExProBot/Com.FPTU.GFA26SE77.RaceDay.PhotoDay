@@ -192,6 +192,10 @@ def extract_bib_candidates(raw: str) -> list[str]:
         if out:
             return out
 
+    # Pure long digit strings (e.g. phone numbers 0981234567) must NOT be sliced into 3–6 digit substrings.
+    if fixed.isdigit() and _reject_digit_core(fixed):
+        return out
+
     # Embedded digit run only if token is short overall
     if len(fixed) <= 12:
         for dig in digit_run.findall(fixed):
