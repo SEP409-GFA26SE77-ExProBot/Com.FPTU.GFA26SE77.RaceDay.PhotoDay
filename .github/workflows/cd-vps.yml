@@ -89,15 +89,15 @@ jobs:
               $GPU_FLAG \
               $NET_FLAG \
               -p 127.0.0.1:8089:8089 \
-              --memory 4608m \
-              --cpus 3.8 \
+              --memory 5120m \
+              --cpus 4 \
               -v deploy_photo_ocr_cache:/root/.paddlex \
               -v deploy_photo_ocr_ultralytics:/root/.config/Ultralytics \
               -e OCR_SERVICE_KEY="${{ secrets.OCR_SERVICE_KEY || 'dev-ocr-key-change-me' }}" \
               -e OCR_AUTH_DISABLED=false \
               -e OCR_MOCK=0 \
               -e OCR_DEVICE=auto \
-              -e MAX_INFLIGHT=3 \
+              -e MAX_INFLIGHT=4 \
               -e MAX_IMAGE_SIDE=1280 \
               -e OCR_WARMUP_ON_START=true \
               raceday-photo-ocr:latest
