@@ -1,6 +1,21 @@
 # Hồ sơ Nghiên cứu & Trích lục Tài liệu Gốc — AI Photo OCR, Blur Gate & Confidence Fusion
 
-> Tài liệu này thay thế cách liệt kê link rời rạc bằng **trích lục trực tiếp nội dung từ tài liệu gốc**, chỉ rõ **link nguồn**, **vị trí cụ thể trong nguồn (Section / Table / Figure / Parameter)** và **vị trí áp dụng thực tế trong source code RaceDay (`file:line`)**. Người đọc có thể kiểm chứng ngay toàn bộ nội dung tại đây mà không bắt buộc phải mở từng đường dẫn bên ngoài.
+> **Quy ước kiểm chứng trực tiếp:** Mọi nguồn học thuật và tài liệu kỹ thuật trong hồ sơ này đều gắn **link bấm mở trực tiếp tới đúng trang PDF / mục tài liệu (`#page=N` hoặc `#anchor`)**, ghi rõ **Page / Section / Figure / Table / Equation**, và trỏ chính xác tới **đường dẫn file + dòng code thực tế (`file:line`)** trong 3 repository của RaceDay.
+
+---
+
+## 0. Bảng Tra Cứu Nhanh Toàn Bộ Nguồn Gốc & Vị Trí Code (`1 Click Kiểm Chứng`)
+
+| Hạng mục / Công thức | Link Tài liệu gốc (Bấm mở thẳng trang/mục) | Vị trí bằng chứng trong nguồn | Vị trí áp dụng trong Code (`file:line`) |
+| :--- | :--- | :--- | :--- |
+| **YOLOv8n (`yolov8n.pt`)** `conf=0.25`, `iou=0.88`, `class=0` | • [Ultralytics YOLOv8 Docs — Performance](https://docs.ultralytics.com/models/yolov8/#supported-tasks-and-modes)<br>• [Ultralytics Predict Settings (`conf`, `iou`)](https://docs.ultralytics.com/usage/cfg/#predict-settings)<br>• [MS COCO Paper PDF (`arXiv:1405.0312`, p.4)](https://arxiv.org/pdf/1405.0312#page=4) | • Bảng `Detection (COCO)`, dòng `YOLOv8n` (`3.2M`, `8.7B FLOPs`, `mAP 37.3`)<br>• Bảng `Predict Settings` (`conf=0.25`, `iou=0.70`)<br>• Section 3 (80 classes, `person = 0`) | • `SEP_Service_Photo/src/app/core/config.py` (**L50–56**)<br>• `SEP_Service_Photo/src/app/services/detector.py` (**L16, L53, L102–108, L173–206**) |
+| **PaddleOCR 3.x (`PP-OCRv5_mobile_det` + `en_PP-OCRv5_mobile_rec`)** | • [PaddleOCR 3.x Text Detection Docs](https://www.paddleocr.ai/latest/en/version3.x/module_usage/text_detection.html)<br>• [PaddleOCR 3.x Text Recognition Docs](https://www.paddleocr.ai/latest/en/version3.x/module_usage/text_recognition.html)<br>• [PaddleOCR 3.x Pipeline Params (`960`)](https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/OCR.html)<br>• [PaddleOCR 3.0 Report PDF (`arXiv:2507.05595`, p.4)](https://arxiv.org/pdf/2507.05595#page=4) | • Bảng `Supported Models`: `4.7 MB`, Hmean `79.0%` (Printed EN `91.0%`)<br>• Bảng `English Recognition`: `~7.5 MB`, Line Acc `85.25%`; Mục `4.2` (`rec_scores`)<br>• Section `2.1 PP-OCRv5` (augment blur/rotation) | • `SEP_Service_Photo/src/app/core/config.py` (**L41–43**)<br>• `SEP_Service_Photo/src/app/services/ocr_engine.py` (**L32–53, L136–175**) |
+| **Chống trùng Exact (`SHA-256`) & Near (`dHash <= 5`)** | • [NIST FIPS 180-4 PDF (p.25 / Sec 6.2)](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf#page=25)<br>• [Dr. Neal Krawetz — *Kind of Like That* (`dHash`)](https://www.hackerfactor.com/blog/index.php?/archives/529-Kind-of-Like-That.html)<br>• [Ben Hoyt — *Duplicate image detection*](https://benhoyt.com/writings/duplicate-image-detection/)<br>• [`imagehash.dhash` Source Code](https://github.com/JohannesBuchner/imagehash/blob/master/imagehash/__init__.py) | • Section `6.2 SHA-256` (256-bit digest)<br>• Mục `dHash`: lưới `9×8` → `64-bit`, Hamming `1–5` là biến thể nén/resize<br>• Mục `Testing dhash` (kiểm chứng ngưỡng `<= 5`) | • `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Application/Photos/PhotographerPhotoCommands.cs` (**L72–78**)<br>• `SEP_Service_Photo/src/app/core/config.py` (**L29**)<br>• `SEP_Service_Photo/src/app/services/dedupe.py` (**L49–92**) |
+| **Blur Gate — Variance of Laplacian (`40.0`)** | • [OpenCV Laplacian Operator Formula](https://docs.opencv.org/4.x/d4/d86/group__imgproc__filter.html#gad78703e4c8fe703d479c1860d76429e6)<br>• [Pech-Pacheco et al. (ICPR 2000 DOI)](https://doi.org/10.1109/ICPR.2000.903548)<br>• [Pertuz et al. (Pattern Recognition 2013 DOI)](https://doi.org/10.1016/j.patcog.2012.11.011)<br>• [PyImageSearch Blur Detection (`100.0`)](https://pyimagesearch.com/2015/09/07/blur-detection-with-opencv/) | • Kernel rời rạc `3×3`: `[[0,1,0],[1,-4,1],[0,1,0]]`<br>• Section `2.2` (Pech-Pacheco) & `Appendix A: LAPV` (Pertuz)<br>• Mục `Implementing blur detection` (mặc định `100.0` cho ảnh phẳng; hạ `40.0` cho bokeh tele) | • `SEP_Service_Photo/src/app/core/config.py` (**L30**)<br>• `SEP_Service_Photo/src/app/services/quality.py` (**L18–36**)<br>• `SEP_Service_Photo/src/app/services/pipeline.py` (**L139–151**) |
+| **Nén đuôi Overconfidence & `ReportSoftCap = 0.95`** | • [Guo et al. (ICML 2017) PDF — Page 1 (`Figure 1`)](https://arxiv.org/pdf/1706.04599#page=1)<br>• [Guo et al. PDF — Page 3 (`Section 3`, `Figure 2`)](https://arxiv.org/pdf/1706.04599#page=3)<br>• [Guo et al. PDF — Page 6 (`Table 1`, `Eq. 9`)](https://arxiv.org/pdf/1706.04599#page=6) | • `Figure 1` (trên-phải & dưới-phải): ResNet dồn xác suất vào `0.90–1.00`<br>• `Section 3`: NLL đẩy confidence sát `1.0`<br>• `Section 4` (p.4) & `Eq. (9)` (p.6): Temp. Scaling cần *raw logits* $\mathbf{z}_i$ + validation set | • `SEP_Service_Photo/src/app/services/confidence.py` (**L100–110**)<br>• `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Domain/PhotoOcrConfig.cs` (**L24**)<br>• `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Application/Photos/BibConfidenceFusion.cs` (**L43, L57–60, L67**) |
+| **Phân tầng 3 nhánh Human-in-the-Loop (`0.85` / `0.50`)** | • [C. K. Chow (IEEE TIT 1970 DOI)](https://doi.org/10.1109/TIT.1970.1054406)<br>• [AWS Textract Best Practices](https://docs.aws.amazon.com/textract/latest/dg/textract-best-practices.html)<br>• [Amazon A2I Human Review Conditions](https://docs.aws.amazon.com/sagemaker/latest/dg/a2i-textract-task-type.html)<br>• [RaceTagger Marathon BIB Guide](https://racetagger.cloud/guides/problem-solution/bib-detection-in-marathon-photography) | • `Section II`: Optimum Rejection Rule<br>• Mục `Use confidence scores` & `Consider adding human review`<br>• Chuẩn ngành ảnh giải chạy: *never force a best guess* khi BIB che/mờ | • `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Domain/PhotoOcrConfig.cs` (**L15–16**)<br>• `SEP_Service_Photo/src/app/core/config.py` (**L27–28**)<br>• `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Application/Photos/OcrResultCommand.cs` (**L97–137**) |
+| **Roster-Aware Confidence Fusion (`0.7/0.3`, `+0.04`, `-0.08`)** | • [Levenshtein (1966) PDF](https://nymity.ch/sybilhunting/pdf/Levenshtein1966a.pdf)<br>• [Yujian & Bo (IEEE TPAMI 2007 DOI)](https://doi.org/10.1109/TPAMI.2007.1078)<br>• [Kittler et al. (IEEE TPAMI 1998 DOI)](https://doi.org/10.1109/34.667881)<br>• [Burr Settles Active Learning PDF (p.13, Eq. 2.3)](https://burrsettles.com/pub/settles.activelearning.pdf#page=13) | • Edit distance $d_{\text{lev}}(a,b)$ (Sec 1)<br>• Chuẩn hóa $[0, 1]$ (Sec 2)<br>• `Section 3.3`: Weighted Sum Rule<br>• `Section 2.1` (p.13): Margin Sampling $\Delta = P(\hat{y}_1) - P(\hat{y}_2)$ | • `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Domain/PhotoOcrConfig.cs` (**L17–23**)<br>• `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Application/Photos/BibConfidenceFusion.cs` (**L27–68, L76–137, L142–226**) |
+| **Queue `SKIP LOCKED`, `P50/P95`, `EMA ETA` & Analytics** | • [PostgreSQL `FOR UPDATE SKIP LOCKED` Docs](https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE)<br>• [Hyndman & Fan (1996 DOI — Def. 7)](https://doi.org/10.1080/00031305.1996.10473566)<br>• [NumPy `percentile` (`method='linear'`)](https://numpy.org/doc/stable/reference/generated/numpy.percentile.html) | • Mục `The Locking Clause` (`SKIP LOCKED`)<br>• `Definition 7`: $\text{pos} = (N-1)q$ nội suy tuyến tính | • `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Infrastructure/Repositories/PhotoRepositories.cs` (**L100–146, L354–632, L778–803**)<br>• `SEP_FronteEnd_Admin/Com.FPTU.GFA26SE77.RaceDay.AdminWeb/src/api/photo.ts` (**L623–644**)<br>• `SEP_FronteEnd_Admin/Com.FPTU.GFA26SE77.RaceDay.AdminWeb/src/context/PhotographerJobContext.tsx` (**L202–227**) |
 
 ---
 
@@ -9,12 +24,12 @@
 Hệ thống **không tự huấn luyện (train from scratch)** mô hình nhận diện thẻ BIB trên tập ảnh nhỏ (tránh overfit theo mẫu BIB từng giải), mà sử dụng **Pretrained Weights chính thức** kết hợp **Domain Pipeline Engineering** và **Closed-Set Roster Verification**.
 
 ### 1.1. Tầng Phát hiện Người: `yolov8n.pt` (Ultralytics YOLOv8 Nano)
-- **Link tài liệu gốc:** `https://docs.ultralytics.com/models/yolov8/`
-  - **Vị trí trong trang:** Mục **`Supported Tasks and Modes`** $\rightarrow$ Mục **`Performance`** $\rightarrow$ Bảng **`Detection (COCO)`** (dòng đầu tiên: **`YOLOv8n`**).
-- **Link cấu hình tham số mặc định:** `https://docs.ultralytics.com/usage/cfg/`
-  - **Vị trí trong trang:** Mục **`Predict Settings`** (Bảng tham số `conf`, `iou`, `imgsz`, `classes`).
-- **Link dataset gốc:** Lin et al., *"Microsoft COCO: Common Objects in Context"*, ECCV 2014 (`https://arxiv.org/abs/1405.0312`, **Section 3 & Table 1**: 80 object categories, ~118k ảnh train2017 / 5k ảnh val2017, `class 0 = person`).
-- **Nội dung số liệu trích lục trực tiếp từ Bảng `Detection (COCO)` của Ultralytics:**
+- **Link tài liệu gốc (bấm mở thẳng bảng):** [Ultralytics YOLOv8 — Supported Tasks and Performance](https://docs.ultralytics.com/models/yolov8/#supported-tasks-and-modes)
+  - **Vị trí trong trang:** Mục **`Performance`** $\rightarrow$ Bảng **`Detection (COCO)`** (dòng đầu tiên: **`YOLOv8n`**).
+- **Link cấu hình tham số mặc định:** [Ultralytics Configuration — Predict Settings](https://docs.ultralytics.com/usage/cfg/#predict-settings)
+  - **Vị trí trong trang:** Bảng **`Predict Settings`** (các dòng `conf`, `iou`, `imgsz`, `classes`).
+- **Link dataset gốc (bấm mở thẳng PDF trang 4):** Lin et al., *"Microsoft COCO: Common Objects in Context"*, ECCV 2014 — [arXiv:1405.0312 PDF (Page 4, Section 3)](https://arxiv.org/pdf/1405.0312#page=4) (80 object categories, ~118k ảnh `train2017` / 5k ảnh `val2017`, `class 0 = person`).
+- **Số liệu trích lục trực tiếp từ Bảng `Detection (COCO)` của Ultralytics:**
 
 | Model | Size (pixels) | $\text{mAP}^{\text{val}}_{50-95}$ | Speed CPU ONNX (ms) | Speed A100 TensorRT (ms) | Params (M) | FLOPs (B) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -22,131 +37,134 @@ Hệ thống **không tự huấn luyện (train from scratch)** mô hình nhậ
 | `YOLOv8s` *(đối chiếu)* | 640 | 44.9 | 128.4 | 1.20 | 11.2 | 28.6 |
 | `YOLOv8m` *(đối chiếu)* | 640 | 50.2 | 234.7 | 1.83 | 25.9 | 78.9 |
 
-- **Nội dung trích lục từ Bảng `Predict Settings` của Ultralytics & đối chiếu RaceDay:**
-  - `conf` (*float*, mặc định hãng = **`0.25`**): *"Minimum confidence threshold for detections. Objects detected with confidence below this threshold will be disregarded."* $\rightarrow$ RaceDay **giữ nguyên chuẩn hãng `0.25`** (`SEP_Service_Photo/src/app/core/config.py:51`) để không bỏ sót VĐV ở xa hoặc ngược sáng.
-  - `iou` (*float*, mặc định hãng = **`0.70`**): *"Intersection Over Union (IoU) threshold for Non-Maximum Suppression (NMS). Lower values result in fewer detections by eliminating overlapping boxes."* $\rightarrow$ RaceDay **hiệu chỉnh lên `0.88`** (`config.py:53`, `detector.py:104`) vì VĐV marathon chạy thành đám đông chồng lấn khung hình; nếu giữ `0.70`, NMS sẽ xóa mất VĐV chạy ngay phía sau.
-  - `classes` (*list[int]*, mặc định = `null`): RaceDay truyền **`classes=[0]`** (`detector.py:16, 105`) để chỉ giữ đúng lớp `person` của COCO.
+- **Đối chiếu tham số gốc Ultralytics vs code RaceDay:**
+  - `conf` (mặc định hãng = **`0.25`**): RaceDay **giữ nguyên `0.25`** tại `SEP_Service_Photo/src/app/core/config.py:51` và `SEP_Service_Photo/src/app/services/detector.py:103` để không bỏ sót VĐV ở xa hoặc ngược sáng.
+  - `iou` (mặc định hãng = **`0.70`**): RaceDay **hiệu chỉnh lên `0.88`** tại `SEP_Service_Photo/src/app/core/config.py:53` và `SEP_Service_Photo/src/app/services/detector.py:104` vì VĐV marathon chạy thành đám đông chồng lấn khung hình; giữ `0.70` sẽ bị NMS xóa mất VĐV chạy ngay phía sau.
+  - `classes` (mặc định = `None`): RaceDay truyền **`classes=[0]`** (`_PERSON_CLASS_ID = 0`) tại `SEP_Service_Photo/src/app/services/detector.py:16, 105`.
+  - **Cắt 3 dải ROI hình học (`chest` 10–66%, `waist` 35–82%, `hips` 55–95%, pad `8%`):** cài đặt tại `SEP_Service_Photo/src/app/services/detector.py:173-206`.
 
 ---
 
 ### 1.2. Tầng Phát hiện Vùng Chữ: `PP-OCRv5_mobile_det` (PaddleOCR 3.x)
-- **Link tài liệu & bảng model gốc:** `https://www.paddleocr.ai/latest/en/version3.x/module_usage/text_detection.html`
-  - **Vị trí trong trang:** Mục **`1. Introduction`** / **`2. List of Supported Models`** (Bảng thông số dòng **`PP-OCRv5_mobile_det`**).
-- **Link bài báo kỹ thuật:** Cheng Cui et al. (PaddlePaddle Team, Baidu Inc.), *"PaddleOCR 3.0 Technical Report"*, `https://arxiv.org/abs/2507.05595` (tháng 7/2025).
-  - **Vị trí trong bài báo:** **Section 2.1 (`PP-OCRv5`)** — phần *Text Detection & Data Augmentation*.
-- **Nội dung trích lục trực tiếp từ Tài liệu gốc & Bài báo:**
-  - **Kích thước lưu trữ (Model Storage Size):** **`4.7 MB`** (kiến trúc DBNet++ với backbone nhẹ PP-LCNetV3 tối ưu cho CPU/Edge).
-  - **Độ chính xác công bố (Hmean trên tập đánh giá đa kịch bản 2.677 ảnh của PaddleOCR):**
-    - Hmean tổng thể: **`79.0%`**
-    - Kịch bản chữ in tiếng Anh / Latin (`Printed English`): **`91.0%`**
-    - Kịch bản biến dạng phối cảnh / nhăn (`Distortion / Perspective`): **`82.7%`**
-    - Kịch bản chữ xoay nghiêng (`Rotation`): **`64.7%`**
-  - **Trích lục chiến lược huấn luyện trong `arXiv:2507.05595` (Section 2.1):** Mô hình phát hiện của PP-OCRv5 được huấn luyện tăng cường dữ liệu bằng **tổng hợp ngẫu nhiên, xoay góc (`rotation`), làm mờ chuyển động/tiêu cự (`blurring`) và biến dạng hình học (`geometric transformations`)** kèm khai phá mẫu khó (*hard-case mining*), giúp bắt tốt vùng chữ trên áo/thẻ BIB bị nhăn hoặc nghiêng ngoài thực địa.
-  - **Tham số `text_det_limit_side_len = 960`** (link: `https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/OCR.html`, bảng **`Parameter Explanation`**): Mặc định của pipeline PaddleOCR 3.x là **`960`** pixel; RaceDay cấu hình `ocr_det_limit_side_len = 960` kèm `text_det_limit_type = "max"` tại `config.py:43` và `ocr_engine.py:43-44`.
+- **Link bảng model gốc:** [PaddleOCR 3.x — Text Detection Module](https://www.paddleocr.ai/latest/en/version3.x/module_usage/text_detection.html)
+  - **Vị trí trong trang:** Mục **`2. List of Supported Models`** (dòng **`PP-OCRv5_mobile_det`**).
+- **Link bài báo kỹ thuật (bấm mở thẳng PDF trang 4):** Cheng Cui et al., *"PaddleOCR 3.0 Technical Report"* (07/2025) — [arXiv:2507.05595 PDF (Page 4, Section 2.1 PP-OCRv5)](https://arxiv.org/pdf/2507.05595#page=4).
+- **Link tham số `text_det_limit_side_len = 960`:** [PaddleOCR 3.x — General OCR Pipeline](https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/OCR.html) (bảng **`Parameter Explanation`**).
+- **Số liệu trích lục từ Tài liệu gốc & Bài báo:**
+  - **Kích thước lưu trữ:** **`4.7 MB`** (DBNet++ với backbone nhẹ PP-LCNetV3 tối ưu CPU/Edge).
+  - **Độ chính xác Hmean (trên 2.677 ảnh đa kịch bản của PaddleOCR):** Tổng thể **`79.0%`** · Chữ in Latin (`Printed English`): **`91.0%`** · Biến dạng/nhăn (`Distortion`): **`82.7%`** · Xoay nghiêng (`Rotation`): **`64.7%`**.
+  - **Chiến lược huấn luyện (`arXiv:2507.05595`, Page 4, Section 2.1):** Tăng cường dữ liệu với xoay góc (*rotation*), làm mờ (*blurring*) và biến dạng hình học (*geometric transformations*) kèm *hard-case mining*.
+- **Vị trí trong code RaceDay:** `SEP_Service_Photo/src/app/core/config.py:41, 43` và `SEP_Service_Photo/src/app/services/ocr_engine.py:41, 43-44`.
 
 ---
 
 ### 1.3. Tầng Nhận dạng Chuỗi Ký tự: `en_PP-OCRv5_mobile_rec` (PaddleOCR 3.x)
-- **Link tài liệu & bảng model gốc:** `https://www.paddleocr.ai/latest/en/version3.x/module_usage/text_recognition.html`
-  - **Vị trí trong trang:**
-    1. Mục **`2. List of Supported Models`** $\rightarrow$ Bảng **`English Recognition Models`** (dòng **`en_PP-OCRv5_mobile_rec`** đối chiếu với `en_PP-OCRv4_mobile_rec`).
-    2. Mục **`4.2 Python Script Integration`** $\rightarrow$ Cấu trúc đầu ra `rec_texts` và **`rec_scores`**.
-- **Nội dung số liệu trích lục trực tiếp từ Bảng `English Recognition Models`:**
+- **Link bảng model & cấu trúc `rec_scores`:** [PaddleOCR 3.x — Text Recognition Module](https://www.paddleocr.ai/latest/en/version3.x/module_usage/text_recognition.html)
+  - **Vị trí trong trang:** Mục **`2. List of Supported Models`** $\rightarrow$ Bảng **`English Recognition Models`** (dòng **`en_PP-OCRv5_mobile_rec`**) và Mục **`4.2 Python Script Integration`** (`rec_texts`, `rec_scores`).
 
-| Tên Model | Kích thước lưu trữ | Độ chính xác nhận dạng toàn dòng (Line Accuracy) | Ghi chú đánh giá từ hãng |
+| Tên Model | Kích thước lưu trữ | Độ chính xác toàn dòng (Line Accuracy) | Ghi chú từ tài liệu hãng |
 | :--- | :---: | :---: | :--- |
-| **`en_PP-OCRv5_mobile_rec`** *(Đang dùng)* | **`~7.5 MB`** | **`85.25%`** | Đánh giá nghiêm ngặt: sai 1 ký tự tính là sai cả dòng; tăng **+14.86%** tuyệt đối so với v4. |
+| **`en_PP-OCRv5_mobile_rec`** *(Đang dùng)* | **`~7.5 MB`** | **`85.25%`** | Sai 1 ký tự tính là sai cả dòng; tăng **+14.86%** tuyệt đối so với v4. |
 | `en_PP-OCRv4_mobile_rec` *(Thế hệ cũ)* | `~7.5 MB` | `70.39%` | Bản mobile tiếng Anh thế hệ PP-OCRv4. |
-| `PP-OCRv5_mobile_rec` *(Đa ngôn ngữ CJK)* | `16.0 MB` | `81.29%` (Printed EN: `87.53%`) | Chứa bộ từ điển >6.600 chữ Hán/Nhật không cần thiết cho số BIB. |
+| `PP-OCRv5_mobile_rec` *(Đa ngôn ngữ CJK)* | `16.0 MB` | `81.29%` | Chứa từ điển >6.600 chữ Hán/Nhật không cần thiết cho BIB. |
 
-- **Lý do kỹ thuật chọn `en_PP-OCRv5_mobile_rec` (`config.py:42`) thay vì bản đa ngôn ngữ `16 MB`:**
-  - Số BIB tại các giải chạy Việt Nam chỉ gồm chữ số `0–9` và tiền tố cự ly Latin `A–Z` (ví dụ `30021`, `A0020`, `210020`). Dùng bản chuyên biệt tiếng Anh/Latin nhẹ hơn một nửa (`7.5 MB` vs `16 MB`), chạy CPU nhanh hơn và **loại bỏ hoàn toàn hiện tượng nhận nhầm nét nhăn áo thành ký tự tượng hình Trung/Nhật**.
-- **Định nghĩa `rec_score` trong tài liệu gốc (Mục `4.2`):** Với mỗi dòng văn bản trong `rec_texts`, mô hình SVTR/CTC trả về điểm tin cậy tương ứng trong mảng `rec_scores` thuộc đoạn **`[0.0, 1.0]`** (trung bình xác suất softmax sau giải mã CTC của các ký tự trên dòng). RaceDay đọc trực tiếp trường này tại `SEP_Service_Photo/src/app/services/ocr_engine.py:148-154`.
+- **Vị trí trong code RaceDay:**
+  - Khai báo model `en_PP-OCRv5_mobile_rec`: `SEP_Service_Photo/src/app/core/config.py:42` và `SEP_Service_Photo/src/app/services/ocr_engine.py:42`.
+  - Đọc trực tiếp mảng `rec_texts` & `rec_scores` $\in [0.0, 1.0]$: `SEP_Service_Photo/src/app/services/ocr_engine.py:148-154`.
 
 ---
 
-## 2. Trích Lục Cơ Sở Học Thuật & Công Nghiệp Cho Từng Công Thức & Ngưỡng Số
+## 2. Cơ Sở Học Thuật, Link Trực Tiếp & Vị Trí Code Cho Từng Công Thức & Ngưỡng Số
 
 ### 2.1. Cổng lọc ảnh mờ: Phương sai Laplacian (`BLUR_MIN_VARIANCE = 40.0`)
-- **Nguồn học thuật gốc:** J. L. Pech-Pacheco, G. Cristóbal, J. Chamorro-Martínez, J. Fernández-Valdivia, *"Diatom autofocusing in brightfield microscopy: a comparative study"*, **Proceedings of the 15th International Conference on Pattern Recognition (ICPR 2000), Vol. 3, pp. 314–317** (DOI: `10.1109/ICPR.2000.903548`); hệ thống hóa toán học trong S. Pertuz et al., *"Analysis of focus measure operators for shape-from-focus"*, **Pattern Recognition, Vol. 46, Issue 5, 2013, pp. 1415–1432, Appendix A (`LAPV` - Variance of Laplacian)**.
-- **Nội dung công thức trong nguồn (Pertuz et al. 2013, mục `LAPV` / Pech-Pacheco 2000, Section 2.2):**
-  - Tích chập ảnh xám $I$ với nhân đạo hàm bậc hai rời rạc $3 \times 3$:
-    $$K = \begin{bmatrix} 0 & 1 & 0 \\ 1 & -4 & 1 \\ 0 & 1 & 0 \end{bmatrix}, \quad L(x,y) = (I * K)(x,y)$$
-  - Độ đo độ nét bằng phương sai toàn ảnh của đáp ứng Laplacian:
-    $$\text{LAPV}(I) = \frac{1}{W \cdot H}\sum_{x=1}^{W}\sum_{y=1}^{H}\big(L(x,y) - \bar{L}\big)^2$$
-- **Giải trình con số `40.0` (Hiệu chỉnh thực nghiệm so với ngưỡng `100.0` của ảnh văn bản):**
-  - Trong hướng dẫn kinh điển của Adrian Rosebrock (*"Blur detection with OpenCV"*, PyImageSearch, 07/09/2015 — mục *Implementing blur detection with OpenCV*), ngưỡng mặc định cho ảnh chụp tĩnh toàn khung là `100.0`.
-  - Tuy nhiên, ảnh giải chạy chụp bằng ống kính tele khẩu lớn (`f/2.8 – f/4`) có **vùng xóa phông hậu cảnh (bokeh) chiếm 60–75% diện tích khung hình**, làm phương sai trung bình toàn ảnh giảm mạnh dù thân VĐV vẫn nét. Thực nghiệm trên bộ ảnh mẫu VnExpress Marathon (`smoke_test.py`) cho thấy ngưỡng `100.0` loại nhầm ảnh xóa phông đẹp, trong khi **`40.0`** chỉ loại đúng các ảnh rung nhòe toàn khung trước khi tốn CPU chạy YOLO + OCR.
-- **Vị trí trong code:** `SEP_Service_Photo/src/app/services/quality.py:18-36` và `config.py:30`.
+- **Link tài liệu gốc:**
+  1. **Công thức nhân Laplacian rời rạc 3×3 (truy cập mở):** [OpenCV Documentation — `cv::Laplacian`](https://docs.opencv.org/4.x/d4/d86/group__imgproc__filter.html#gad78703e4c8fe703d479c1860d76429e6) (khi `ksize == 1`, nhân đạo hàm bậc hai $3 \times 3$ là `[[0, 1, 0], [1, -4, 1], [0, 1, 0]]`).
+  2. **Bài báo gốc đề xuất độ đo phương sai Laplacian:** J. L. Pech-Pacheco et al., *"Diatom autofocusing in brightfield microscopy: a comparative study"*, ICPR 2000, Vol. 3, pp. 314–317 — [IEEE DOI: 10.1109/ICPR.2000.903548](https://doi.org/10.1109/ICPR.2000.903548) (**Section 2.2**).
+  3. **Hệ thống hóa toán học `LAPV`:** S. Pertuz et al., *"Analysis of focus measure operators for shape-from-focus"*, Pattern Recognition, Vol. 46, Issue 5, 2013, pp. 1415–1432 — [Elsevier DOI: 10.1016/j.patcog.2012.11.011](https://doi.org/10.1016/j.patcog.2012.11.011) (**Appendix A — `LAPV`**).
+  4. **Ngưỡng tham chiếu `100.0` cho ảnh chụp tĩnh phẳng (truy cập mở):** Adrian Rosebrock, [PyImageSearch — *Blur detection with OpenCV*](https://pyimagesearch.com/2015/09/07/blur-detection-with-opencv/) (mục **`Implementing blur detection with OpenCV`**, tham số `--threshold`, `default=100.0`).
+- **Công thức toán học:**
+  $$K = \begin{bmatrix} 0 & 1 & 0 \\ 1 & -4 & 1 \\ 0 & 1 & 0 \end{bmatrix}, \quad L(x,y) = (I * K)(x,y), \quad \text{LAPV}(I) = \frac{1}{W \cdot H}\sum_{x,y}\big(L(x,y) - \bar{L}\big)^2$$
+- **Giải trình con số `40.0` (Hiệu chỉnh thực nghiệm của nhóm):** Ảnh marathon chụp bằng ống tele khẩu lớn (`f/2.8 – f/4`) có **vùng xóa phông (bokeh) chiếm 60–75% diện tích ảnh**, kéo phương sai trung bình toàn khung xuống thấp dù VĐV sắc nét. Kiểm thử trên tập ảnh giải chạy VN (`SEP_Service_Photo/src/scripts/smoke_test.py`) cho thấy `100.0` loại nhầm ảnh xóa phông đẹp, còn **`40.0`** chỉ loại đúng ảnh rung nhòe toàn khung.
+- **Vị trí code chính xác:**
+  - Cấu hình ngưỡng `blur_min_variance: float = 40.0`: `SEP_Service_Photo/src/app/core/config.py:30`
+  - Hàm `laplacian_variance` & `assess_blur`: `SEP_Service_Photo/src/app/services/quality.py:18-36`
+  - Gọi cổng lọc trước YOLO/OCR: `SEP_Service_Photo/src/app/services/pipeline.py:139-151`
 
 ---
 
 ### 2.2. Lọc ảnh trùng & gần trùng: `SHA-256` + `dHash` (`NEAR_DUP_HAMMING_MAX = 5`)
-- **Nguồn gốc `SHA-256`:** **NIST FIPS PUB 180-4** (*Secure Hash Standard*, Section 6.2) — băm 256-bit chống trùng byte-for-byte tuyệt đối ngay lúc upload (`SEP_WebAPI/.../PhotographerPhotoCommands.cs:72-78`).
-- **Nguồn gốc `dHash` (Difference Hash):**
-  1. **Dr. Neal Krawetz**, *"Kind of Like That"*, The Hacker Factor Blog, **12/01/2013** (`https://www.hackerfactor.com/blog/index.php?/archives/529-Kind-of-Like-That.html`, mục **`dHash`**).
-     - **Nội dung thuật toán trích từ bài gốc của Krawetz:** Thu nhỏ ảnh về **`9 × 8` pixel** (72 pixel xám), so sánh mỗi pixel với pixel liền kề bên phải trên từng hàng ($8 \text{ hàng} \times 8 \text{ phép so sánh ngang} = \mathbf{64\text{ bit}}$). Khoảng cách Hamming `0` là trùng hệt; **`1–5`** là biến thể nén JPEG / resize nhẹ của cùng một bức ảnh; **`>= 10`** là hai bức ảnh khác nhau.
-  2. **Ben Hoyt**, *"Duplicate image detection with perceptual hashing in Python"*, **2017** (`https://benhoyt.com/writings/duplicate-image-detection/`, mục **`Perceptual hashing`** & **`Testing dhash`**): Kiểm chứng thư viện Python `imagehash.dhash` (Johannes Buchner) trên tập ảnh gia đình, chỉ ra ngưỡng Hamming nhỏ (`<= 5`) gom đúng ảnh lưu trùng kích thước khác nhau mà không gom nhầm các bức chụp liên tiếp khác tư thế.
-- **Vị trí trong code:** `SEP_Service_Photo/src/app/services/dedupe.py:49-87` và `config.py:29`.
+- **Link tài liệu gốc:**
+  1. **`SHA-256`:** [NIST FIPS PUB 180-4 PDF (Page 25 — Section 6.2 SHA-256)](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf#page=25).
+  2. **`dHash` (Difference Hash):** Dr. Neal Krawetz (12/01/2013), [The Hacker Factor Blog — *Kind of Like That*](https://www.hackerfactor.com/blog/index.php?/archives/529-Kind-of-Like-That.html) (mục **`dHash`**: thu nhỏ ảnh về **`9 × 8` pixel**, so sánh ngang tạo **64 bit**; khoảng cách `0` = trùng hệt, **`1–5`** = biến thể nén/resize nhẹ, `>= 10` = ảnh khác nhau).
+  3. **Thực nghiệm ngưỡng `<= 5` với `imagehash.dhash`:** Ben Hoyt (2017), [Duplicate image detection with perceptual hashing in Python](https://benhoyt.com/writings/duplicate-image-detection/) (mục **`Perceptual hashing`** & **`Testing dhash`**) và mã nguồn [`imagehash.dhash`](https://github.com/JohannesBuchner/imagehash/blob/master/imagehash/__init__.py).
+- **Vị trí code chính xác:**
+  - Tầng 1 (Upload BE .NET, chặn trước khi lên R2): `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Application/Photos/PhotographerPhotoCommands.cs:72-78`
+  - Ngưỡng `near_dup_hamming_max: int = 5`: `SEP_Service_Photo/src/app/core/config.py:29`
+  - Tầng 2 (Python `sha256_bytes`, `dhash_hex`, `hamming_hex`, `check_and_register`): `SEP_Service_Photo/src/app/services/dedupe.py:49-92`
 
 ---
 
 ### 2.3. Nén đuôi xác suất & Trần `ReportSoftCap = 0.95`: Chống Overconfidence của Mạng Sâu
-- **Nguồn học thuật gốc:** Chuan Guo, Geoff Pleiss, Yu Sun, Kilian Q. Weinberger, *"On Calibration of Modern Neural Networks"*, **Proceedings of the 34th International Conference on Machine Learning (ICML 2017), PMLR 70:1321–1330** (`https://arxiv.org/abs/1706.04599`).
-- **Vị trí cụ thể trong bài báo:**
-  - **Section 1 (*Introduction*) & Figure 1 (Trang 1):** Biểu đồ *Confidence Histograms* (trên) và *Reliability Diagrams* (dưới) so sánh LeNet 5 lớp với ResNet 110 lớp trên CIFAR-100.
-  - **Section 3 (*Observing Miscalibration*, Trang 3–4):** Phân tích nguyên nhân mạng hiện đại tập trung xác suất đầu ra sát `0.95 – 1.00`.
-  - **Section 4.2 (*Temperature Scaling*, Trang 5):** Hiệu chuẩn hậu nghiệm (post-hoc calibration) khi có tập validation và raw logits $z_i$.
-- **Nội dung trích lục cốt lõi từ Guo et al. (2017):**
-  - Tại **Figure 1**, ResNet đẩy phần lớn mẫu dự đoán vào bin xác suất `0.95–1.00` (average confidence $\approx 0.90+$) trong khi độ chính xác thực tế thấp hơn nhiều, tạo ra *Expected Calibration Error (ECE)* lớn.
-- ** Minh bạch hóa cách áp dụng trong RaceDay (tách rõ Lý thuyết gốc vs Công thức kỹ thuật của nhóm):**
-  - Vì thư viện `PaddleOCR` đóng gói sẵn chỉ trả về điểm `rec_score` sau Softmax/CTC (không phơi bày vector *raw logits* trước softmax và không có tập BIB gán nhãn riêng của từng giải mới để fit tham số nhiệt độ $T$), nhóm thiết kế hàm **nén tuyến tính từng đoạn (Piecewise Linear Tail Compression)** kèm trần **`ReportSoftCap = 0.95`** (cấu hình động được bởi Admin):
+- **Link bài báo gốc (bấm mở thẳng đúng trang PDF chứa bằng chứng):**
+  Chuan Guo, Geoff Pleiss, Yu Sun, Kilian Q. Weinberger, *"On Calibration of Modern Neural Networks"*, ICML 2017, PMLR 70:1321–1330:
+  1. **Bằng chứng mạng sâu bị Overconfidence ở vùng `0.90–1.00`:** [arXiv:1706.04599 PDF — Page 1 (`Figure 1`, cột phải ResNet)](https://arxiv.org/pdf/1706.04599#page=1) + giải thích chi tiết tại [Page 2, cột trái, đoạn 2](https://arxiv.org/pdf/1706.04599#page=2) và số liệu `ECE = 16.53%` tại [Page 6, `Table 1`](https://arxiv.org/pdf/1706.04599#page=6).
+  2. **Bằng chứng nguyên nhân (tối ưu NLL đẩy xác suất dự đoán sát `1.0`):** [arXiv:1706.04599 PDF — Page 3 (`Section 3: Observing Miscalibration` & `Figure 2`)](https://arxiv.org/pdf/1706.04599#page=3) và [Page 4 (`Figure 3`)](https://arxiv.org/pdf/1706.04599#page=4).
+  3. **Điều kiện của Temperature Scaling (`Eq. 9`):** [arXiv:1706.04599 PDF — Page 6 (`Section 4.2`, Phương trình `(9)`)](https://arxiv.org/pdf/1706.04599#page=6) kết hợp [Page 4 (`Section 4`)](https://arxiv.org/pdf/1706.04599#page=4) — bắt buộc phải có **vector raw logits $\mathbf{z}_i$ trước tầng softmax** và **tập hold-out validation có nhãn** để tối ưu nhiệt độ $T$.
+- **Tách bạch rõ Lý thuyết gốc vs Công thức kỹ thuật của nhóm:**
+  - Vì `PaddleOCR` đóng gói sẵn chỉ trả về `rec_scores` sau Softmax/CTC (`ocr_engine.py:149, 153`) — **không phơi bày raw logits $\mathbf{z}_i$** và mỗi giải chạy mới **không có tập BIB gán nhãn trước** để fit $T$ — nhóm thiết kế hàm **nén tuyến tính từng đoạn (Piecewise Linear Tail Compression)** kèm trần **`ReportSoftCap = 0.95`**:
     $$c_{\text{model}} = \begin{cases} \min\!\big(0.95,\; 0.90 + 0.5 \times (c_{\text{raw}} - 0.90)\big) & \text{nếu } c_{\text{raw}} \ge 0.90 \\ c_{\text{raw}} & \text{nếu } c_{\text{raw}} < 0.90 \end{cases}$$
-  - **Hiệu quả:** Đoạn `[0.90, 1.00]` được ánh xạ đơn điệu vào `[0.90, 0.95]` (`0.90 -> 0.90`, `0.95 -> 0.925`, `1.00 -> 0.95`), vừa giữ thứ tự xếp hạng giữa các ứng viên vừa triệt tiêu con số `100%` ảo trên giao diện.
-- **Vị trí trong code:** `SEP_Service_Photo/src/app/services/confidence.py:100-110` và `SEP_WebAPI/.../PhotoOcrConfig.cs:24` + `BibConfidenceFusion.cs:34-45`.
+  - Ánh xạ đơn điệu `[0.90, 1.00] -> [0.90, 0.95]` (`0.90 -> 0.90`, `0.95 -> 0.925`, `1.00 -> 0.95`), bảo toàn thứ tự xếp hạng ứng viên nhưng loại bỏ hoàn toàn `100%` ảo.
+- **Vị trí code chính xác:**
+  - Python `_report_confidence`: `SEP_Service_Photo/src/app/services/confidence.py:100-110`
+  - BE cấu hình động `DefaultReportSoftCap = 0.95`: `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Domain/PhotoOcrConfig.cs:24`
+  - BE kẹp trần `ReportSoftCap` trong `BibConfidenceFusion.Fuse`: `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Application/Photos/BibConfidenceFusion.cs:43, 57-60, 67`
 
 ---
 
 ### 2.4. Phân tầng 3 Nhánh Human-in-the-Loop (`ThresholdAuto = 0.85`, `ThresholdReviewMin = 0.50`)
-- **Nguồn học thuật & tài liệu công nghiệp gốc:**
-  1. **C. K. Chow**, *"On optimum recognition error and reject tradeoff"*, **IEEE Transactions on Information Theory, Vol. 16, No. 1, pp. 41–46, Jan 1970** (DOI: `10.1109/TIT.1970.1054406`, **Section II — Optimum Rejection Rule**): Chứng minh toán học quy tắc quyết định tối ưu có vùng từ chối/trì hoãn (*reject/abstain option*) khi xác suất hậu nghiệm nằm dưới ngưỡng an toàn để chuyển cho con người xử lý thay vì đoán sai.
-  2. **AWS Textract Developer Guide**, *"Best Practices for Amazon Textract"* (`https://docs.aws.amazon.com/textract/latest/dg/textract-best-practices.html`, mục **`Use confidence scores`** & **`Consider adding human review`**) + **Amazon A2I** (`https://docs.aws.amazon.com/sagemaker/latest/dg/a2i-textract-task-type.html`, mục **`Condition types for triggering human review`**):
-     - **Nội dung trích lục từ tài liệu AWS:** Khuyến nghị thiết lập ngưỡng độ tin cậy tối thiểu theo mức độ nhạy cảm sai số của nghiệp vụ (ví dụ `80%–90%+` để chấp nhận tự động); mọi kết quả rơi dưới ngưỡng tự động nhưng còn tín hiệu hợp lệ được kích hoạt luồng *Human Loop* để nhân sự hậu kiểm.
-  3. **ChronoTrack Live Documentation**, *"How to Use the On-Demand OCR Bib Tagging Service in CT Live"* (`https://director.chronotrack.com/hc/en-us/articles/360038745651`, mục **`Best Practices / Photo Requirements`**) & **RaceTagger Guide** (`https://racetagger.cloud/guides/problem-solution/bib-detection-in-marathon-photography`):
-     - **Nội dung trích lục từ chuẩn ngành ảnh giải chạy:** Chỉ tự động gắn tag khi thẻ BIB nhìn thấy rõ ràng, đầy đủ (*clearly visible and unobstructed*); với BIB bị gấp nếp, tay che khuất một phần hoặc đám đông mờ nhòe (*folded, covered, blurry*), hệ thống **không được đoán mò (*never force a best guess*)** mà phải giữ ở trạng thái chưa gắn / cờ cần duyệt tay (*flagged for manual review*).
-- **Ánh xạ vào RaceDay (Cấu hình động bởi Admin tại `/settings`):**
-  - `Matched` (Tự động khớp, nhưng `IsPublished = false`): $C_{\text{final}} \ge \mathbf{0.85}$, $S_{\text{match}} \ge \mathbf{0.95}$, không `Ambiguous`.
-  - `NeedsReview` (Đưa vào màn `/photographer/corrections`): $S_{\text{match}} \ge \mathbf{0.70}$ và ($C_{\text{final}} \in [\mathbf{0.50}, \mathbf{0.85})$ hoặc `Ambiguous` hoặc khớp một phần).
-  - `Discarded` (Loại nhiễu): $S_{\text{match}} < \mathbf{0.70}$ hoặc $C_{\text{final}} < \mathbf{0.50}$.
-- **Vị trí trong code:** `SEP_WebAPI/.../OcrResultCommand.cs:93-135` và `PhotoOcrConfig.cs:15-16`.
+- **Link tài liệu học thuật & chuẩn công nghiệp:**
+  1. **Quy tắc từ chối tối ưu (Optimum Rejection Rule):** C. K. Chow, *"On optimum recognition error and reject tradeoff"*, IEEE Trans. Information Theory, Vol. 16, No. 1, pp. 41–46, 1970 — [IEEE DOI: 10.1109/TIT.1970.1054406](https://doi.org/10.1109/TIT.1970.1054406) (**Section II**); củng cố ở trang 1 bài báo [Guo et al. (2017) PDF — Page 1, cột phải](https://arxiv.org/pdf/1706.04599#page=1) (*chuyển quyết định cho con người khi confidence thấp*).
+  2. **AWS Textract & Amazon A2I (truy cập mở):** [AWS Textract — Best Practices](https://docs.aws.amazon.com/textract/latest/dg/textract-best-practices.html) (mục **`Use confidence scores`** & **`Consider adding human review`**) và [Amazon A2I — Textract Task Type](https://docs.aws.amazon.com/sagemaker/latest/dg/a2i-textract-task-type.html) (mục **`Condition types for triggering human review`**).
+  3. **Chuẩn ngành ảnh giải chạy (truy cập mở):** [RaceTagger — *BIB Detection in Marathon Photography*](https://racetagger.cloud/guides/problem-solution/bib-detection-in-marathon-photography) và [ChronoTrack Live — *On-Demand OCR Bib Tagging*](https://director.chronotrack.com/hc/en-us/articles/360038745651) (*không bao giờ đoán mò khi BIB bị che/gập/mờ mà phải đưa vào hàng duyệt tay*).
+- **Luật phân nhánh trong RaceDay:**
+  - `Matched` (`IsPublished = false`): `!Ambiguous` **và** $S_{\text{match}} \ge \mathbf{0.95}$ **và** $C_{\text{final}} \ge \mathbf{0.85}$.
+  - `NeedsReview` (màn `/photographer/corrections`): $S_{\text{match}} \ge \mathbf{0.70}$ **và** ($C_{\text{final}} \in [\mathbf{0.50}, \mathbf{0.85})$ hoặc `Ambiguous` hoặc $S_{\text{match}} < 0.95$).
+  - `Discarded`: $S_{\text{match}} < \mathbf{0.70}$ hoặc $C_{\text{final}} < \mathbf{0.50}$.
+- **Vị trí code chính xác:**
+  - Cấu hình ngưỡng mặc định & chỉnh động bởi Admin: `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Domain/PhotoOcrConfig.cs:15-16` và `SEP_Service_Photo/src/app/core/config.py:27-28`
+  - Phân luồng 3 nhánh `ApplyOcrResultCommandHandler`: `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Application/Photos/OcrResultCommand.cs:97-137`
 
 ---
 
 ### 2.5. Đối soát Từ điển BIB Giải & Hợp nhất Độ tin cậy (`Roster-Aware Confidence Fusion`)
-- **Nguồn học thuật cho Độ tương đồng chuỗi:**
-  1. **V. I. Levenshtein**, *"Binary codes capable of correcting deletions, insertions, and reversals"*, **Soviet Physics Doklady, Vol. 10, No. 8, pp. 707–710, 1966**: Quy hoạch động tính số phép chèn/xóa/thay ký tự tối thiểu $d_{\text{lev}}(a,b)$.
-  2. **Li Yujian & Liu Bo**, *"A Normalized Levenshtein Distance Metric"*, **IEEE Transactions on Pattern Analysis and Machine Intelligence (TPAMI), Vol. 29, No. 6, pp. 1091–1095, 2007** (Section 2 — chuẩn hóa khoảng cách chỉnh sửa về đoạn $[0, 1]$ theo độ dài chuỗi). Trong code RaceDay (`BibConfidenceFusion.cs:146-147`):
+- **Link tài liệu gốc cho từng thành phần toán học:**
+  1. **Khoảng cách chỉnh sửa Levenshtein:** V. I. Levenshtein (1966), *"Binary codes capable of correcting deletions, insertions, and reversals"*, Soviet Physics Doklady, Vol. 10, No. 8, pp. 707–710 — [Bản PDF bản dịch tiếng Anh](https://nymity.ch/sybilhunting/pdf/Levenshtein1966a.pdf) (**Section 1**).
+  2. **Chuẩn hóa Levenshtein về $[0, 1]$:** Li Yujian & Liu Bo (2007), *"A Normalized Levenshtein Distance Metric"*, IEEE TPAMI, Vol. 29, No. 6, pp. 1091–1095 — [IEEE DOI: 10.1109/TPAMI.2007.1078](https://doi.org/10.1109/TPAMI.2007.1078) (**Section 2**):
      $$S_{\text{lev}}(a,b) = 1 - \frac{d_{\text{lev}}(a,b)}{\max(|a|, |b|)}$$
-     Kết hợp hàm khớp mảnh bị che $S_{\text{frag}}(a,b)$ (`BibConfidenceFusion.cs:150-164`) cho chuỗi con hậu tố/tiền tố có độ dài $\ge 3$ ký tự (chỉ dùng để cứu ảnh vào hàng `NeedsReview`, không bao giờ tự động `Matched` nhờ chốt chặn `IsFullStrengthToken` ở dòng `113–132`).
-- **Nguồn học thuật cho Tổ hợp Tuyến tính & Phạt Nhập nhằng:**
-  1. **J. Kittler, M. Hatef, R. P. W. Duin, J. Matas**, *"On Combining Classifiers"*, **IEEE TPAMI, Vol. 20, No. 3, pp. 226–239, 1998** (**Section 3.3 — Weighted Sum Rule**): Kết hợp hậu nghiệm từ nhiều nguồn quan sát độc lập theo trọng số lồi $w_1 + w_2 = 1$.
-  2. **T. Scheffer, C. Decomain, S. Wrobel**, *"Active Hidden Markov Models for Information Extraction"*, **IDA 2001** (tổng hợp trong **Burr Settles**, *"Active Learning Literature Survey"*, Univ. of Wisconsin–Madison CS Tech Report 1648, 2009, **Section 2.1 — Margin Sampling**, Eq. 2.3: $\Delta = P(\hat{y}_1|x) - P(\hat{y}_2|x)$): Khi biên độ chênh lệch giữa ứng viên số 1 và ứng viên số 2 quá nhỏ ($\Delta < \delta$), mẫu nằm sát biên quyết định và phải được chuyển cho con người gán nhãn.
-- **Công thức đầy đủ trong RaceDay (`BibConfidenceFusion.cs:32-56`, toàn bộ hệ số cấu hình động tại Admin `/settings`):**
+  3. **Tổ hợp tuyến tính có trọng số (Weighted Sum Rule):** J. Kittler, M. Hatef, R. P. W. Duin, J. Matas (1998), *"On Combining Classifiers"*, IEEE TPAMI, Vol. 20, No. 3, pp. 226–239 — [IEEE DOI: 10.1109/34.667881](https://doi.org/10.1109/34.667881) (**Section 3.3 — Sum Rule / Weighted Combination**, $w_{\text{model}} + w_{\text{match}} = 1$).
+  4. **Phát hiện nhập nhằng bằng biên độ Top-1 vs Top-2 (Margin Sampling):** T. Scheffer et al. (IDA 2001), tổng hợp trong Burr Settles (2009), *"Active Learning Literature Survey"*, Univ. of Wisconsin–Madison CS Tech Report 1648 — [Bản PDF mở — Page 13, Section 2.1, Eq. (2.3)](https://burrsettles.com/pub/settles.activelearning.pdf#page=13): $\Delta = P(\hat{y}_1|x) - P(\hat{y}_2|x) < \delta_{\text{amb}}$.
+- **Công thức đầy đủ trong RaceDay (hệ số kỹ thuật cấu hình động tại Admin `/settings`):**
   $$C_{\text{raw}} = w_{\text{model}} \cdot C_{\text{model}} + (1 - w_{\text{model}}) \cdot S_{\text{match}} - P_{\text{amb}} \cdot \mathbb{1}\big[S_{(1)} - S_{(2)} < \delta_{\text{amb}}\big]$$
-  $$C_{\text{final}} = \text{ clamp}\!\Big(\min\big(C_{\text{raw}},\; C_{\text{model}} + B_{\max}\big),\; 0,\; C_{\text{soft\_cap}}\Big)$$
-  - Mặc định đã hiệu chỉnh thực nghiệm: $w_{\text{model}} = 0.70$, $w_{\text{match}} = 0.30$, $B_{\max} = +0.04$, $\delta_{\text{amb}} = 0.05$, $P_{\text{amb}} = 0.08$, $C_{\text{soft\_cap}} = 0.95$.
+  $$C_{\text{final}} = \text{clamp}\!\Big(\min\big(C_{\text{raw}},\; C_{\text{model}} + B_{\max}\big),\; 0,\; C_{\text{soft\_cap}}\Big)$$
+  - Tham số mặc định: $w_{\text{model}} = 0.70$, $w_{\text{match}} = 0.30$, $B_{\max} = +0.04$ (yêu cầu $C_{\text{model}} \ge 0.81$ mới đạt `Matched` $0.85$), $\delta_{\text{amb}} = 0.05$, $P_{\text{amb}} = 0.08$, $C_{\text{soft\_cap}} = 0.95$.
+- **Vị trí code chính xác:**
+  - Khai báo hằng số mặc định Admin: `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Domain/PhotoOcrConfig.cs:17-24`
+  - Hằng số & hàm `Fuse(...)`: `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Application/Photos/BibConfidenceFusion.cs:27-68`
+  - Hàm `FindBest(...)` & kiểm tra `ambiguous`: `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Application/Photos/BibConfidenceFusion.cs:76-137` (`ambiguous` tại **L118–125**)
+  - Chốt chặn `IsFullStrengthToken(...)` (chặn mảnh ngắn `0001` không cho auto-match): `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Application/Photos/BibConfidenceFusion.cs:142-161`
+  - Hàm `Similarity(...)` (`levScore` + `fragScore`) & `Levenshtein(...)`: `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Application/Photos/BibConfidenceFusion.cs:163-226`
 
 ---
 
-## 3. Bảng Truy Vết Nguồn Dữ Liệu & Công Thức Của Mọi Chỉ Số Trên Dashboard (`/photographer/analytics`)
+## 3. Bảng Truy Vết Nguồn Dữ Liệu, Công Thức & Code Của Mọi Chỉ Số Trên Dashboard (`/photographer/analytics`)
 
-| Chỉ số hiển thị trên UI | Bảng & Cột PostgreSQL gốc | Công thức tính chính xác | Vị trí Code BE / FE |
+| Chỉ số hiển thị trên UI | Bảng & Cột PostgreSQL gốc | Công thức tính & Nguồn tham chiếu | Vị trí Code BE / FE chính xác (`file:line`) |
 | :--- | :--- | :--- | :--- |
-| **8 Thẻ Trạng thái & Thanh `%`** | `photo.photos.Status`, `IsPublished`, `UpdatedAtUtc` | Đếm số dòng theo `EventId` (và bộ lọc ngày/cửa sổ thời gian); `% thẻ = Round(value / TotalPhotos × 100)`. Ảnh kẹt `StuckProcessing`: `Status = 'Processing' AND UpdatedAtUtc < now - 4 phút`. | `PhotoRepositories.cs:357-376`, `analytics/page.tsx:150-237` |
-| **Thời gian xử lý OCR TB (`Avg`)** | `photo.photos.OcrDurationMs` *(tính từ `latency_ms` của Python `pipeline.py:368`)* | $\text{Avg} = \text{Round}\!\left(\frac{\sum_{i=1}^{N} t_i}{N},\; 2\right)$ với $t_i = \frac{\text{OcrDurationMs}_i}{1000}$. Bất biến khi `Publish` hoặc sửa BIB. | `PhotoRepositories.cs:406-511` |
-| **Độ trễ `Median P50` & `P95`** | Mảng $t_{(0)} \le t_{(1)} \le \dots \le t_{(N-1)}$ đã sắp xếp tăng dần | Nội suy tuyến tính **Hyndman & Fan (1996) Definition 7** (trùng `Excel PERCENTILE.INC`): $\text{pos} = (N-1)q,\; P_q = t_{(\lfloor\text{pos}\rfloor)} + (t_{(\lceil\text{pos}\rceil)} - t_{(\lfloor\text{pos}\rfloor)})(\text{pos} - \lfloor\text{pos}\rfloor)$ với $q = 0.50$ và $q = 0.95$. | `PhotoRepositories.cs:509-510, 620-628` |
-| **Độ tin cậy OCR TB (`AvgOcrConfidence`)** | `photo.photo_tags.Confidence` **chỉ lọc `Source = 'Ocr'`** | $\text{AvgConf} = \text{Round}\!\left(\frac{\sum_{j=1}^{M} C_{\text{final}, j}}{M},\; 4\right)$. **Không cộng** các tag `Source = 'Manual'` (`100%`) để không thổi phồng điểm AI. | `PhotoRepositories.cs:518-521` |
-| **Phân bố Độ tin cậy (`Histogram`)** | `photo.photo_tags.Confidence` (`Source = 'Ocr'`) | Đếm số tag OCR thuộc 4 khoảng rời nhau: `≥ 0.95`, `[0.85, 0.95)`, `[0.70, 0.85)`, `< 0.70`. Tỉ trọng mỗi cột $= \text{Round}(\text{count} / M \times 100)$. | `PhotoRepositories.cs:523-527` |
-| **Tỉ lệ `Match% / Review% / Reject%`** | Tổng hợp từ `Matched`, `ManualCorrected`, `NeedsReview`, `RunnerReported`, `Discarded` | Đặt $P = (\text{Matched}+\text{ManualCorrected}) + (\text{NeedsReview}+\text{RunnerReported}) + \text{Discarded}$. Khi đó `Match%` $= \text{Round}(\frac{\text{Matched}+\text{ManualCorrected}}{P}\times 100, 1)$, tương tự cho `Review%` và `Reject%`. | `AdminWeb/src/api/photo.ts:602-615` |
-| **`Precision auto` ước lượng (`EstPrecision%`)** | Tập ảnh có ứng viên BIB $L = (\text{Matched}+\text{ManualCorrected}) + (\text{NeedsReview}+\text{RunnerReported})$ | $\text{EstPrecision\%} = \text{Round}\!\left(\frac{\text{Matched}+\text{ManualCorrected}}{L} \times 100,\; 1\right)$ *(Tỉ lệ khớp dùng được ngay trên tổng số ảnh có gắn/nghi ngờ BIB, không tính ảnh phong cảnh `no_bib`)*. | `AdminWeb/src/api/photo.ts:610-614` |
-| **ETA Thanh tiến trình OCR** | Poll `GET /photos/queue` mỗi `2.5s` (cửa sổ trượt `45s`) | $r = \frac{\Delta \text{done}}{\Delta t}$; làm mượt Exponential Moving Average có kẹp trần chống giật: $\text{ETA}_t = \min\!\big(1.15\,\text{ETA}_{t-1},\; 0.65\,\text{ETA}_{t-1} + 0.35\,\frac{\text{left}}{r}\big)$. | `PhotographerJobContext.tsx:203-227` |
+| **Hàng đợi OCR nguyên tử (`ClaimNextQueued`)** | `photo.photos.Status`, `CreatedAtUtc` | Chuẩn hàng đợi đa worker [PostgreSQL `FOR UPDATE SKIP LOCKED`](https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE); tự thu hồi ảnh kẹt `Processing > 4 phút`. | • `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Infrastructure/Repositories/PhotoRepositories.cs` (**L100–146, L643–651**)<br>• `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Infrastructure/Ocr/PhotoOcrWorker.cs` (**L71–95**) |
+| **8 Thẻ Trạng thái & Thanh `%`** | `photo.photos.Status`, `IsPublished`, `UpdatedAtUtc` | Đếm dòng theo `EventId` (và bộ lọc ngày/cửa sổ); `% thẻ = Round(value / TotalPhotos × 100)`. | • `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Infrastructure/Repositories/PhotoRepositories.cs` (**L354–367, L549–567**)<br>• `SEP_FronteEnd_Admin/Com.FPTU.GFA26SE77.RaceDay.AdminWeb/src/app/photographer/analytics/page.tsx` (**L150–237**) |
+| **Thời gian xử lý OCR TB (`Avg`)** | `photo.photos.OcrDurationMs` *(từ `latency_ms` của Python `pipeline.py:377`)* | $\text{Avg} = \text{Round}\!\left(\frac{\sum_{i=1}^{N} t_i}{N},\; 2\right)$ với $t_i = \frac{\text{OcrDurationMs}_i}{1000}$. Không bị lệch khi Publish/sửa BIB. | • `SEP_Service_Photo/src/app/services/pipeline.py` (**L377**)<br>• `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Infrastructure/Repositories/PhotoRepositories.cs` (**L398–434, L526–530**) |
+| **Độ trễ `Median P50` & `P95`** | Mảng $t_{(0)} \le \dots \le t_{(N-1)}$ đã sắp xếp tăng dần | Nội suy tuyến tính **Definition 7** — [Hyndman & Fan (1996)](https://doi.org/10.1080/00031305.1996.10473566) / [NumPy `percentile` (`linear`)](https://numpy.org/doc/stable/reference/generated/numpy.percentile.html): $\text{pos} = (N-1)q,\; P_q = t_{\lfloor\text{pos}\rfloor} + (t_{\lceil\text{pos}\rceil} - t_{\lfloor\text{pos}\rfloor})(\text{pos} - \lfloor\text{pos}\rfloor)$. | • `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Infrastructure/Repositories/PhotoRepositories.cs` (**L531–532, L624–632**) |
+| **Độ tin cậy OCR TB (`AvgOcrConfidence`)** | `photo.photo_tags.Confidence` **chỉ lọc `Source = 'Ocr'`** | $\text{AvgConf} = \text{Round}\!\left(\frac{\sum_{j=1}^{M} C_{\text{final}, j}}{M},\; 4\right)$. Tách riêng tag `Manual` (`100%`) để không thổi phồng điểm AI. | • `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Infrastructure/Repositories/PhotoRepositories.cs` (**L539–543**) |
+| **Phân bố Độ tin cậy (`Histogram`)** | `photo.photo_tags.Confidence` (`Source = 'Ocr'`) | Đếm số tag OCR thuộc 4 khoảng rời nhau: `≥ 0.95`, `[0.85, 0.95)`, `[0.70, 0.85)`, `< 0.70`. | • `SEP_WebAPI/src/Modules/Photo/RaceDay.Modules.Photo.Infrastructure/Repositories/PhotoRepositories.cs` (**L544–548, L578–584**) |
+| **Tỉ lệ `Match% / Review% / Reject%` & `Auto-Tag Rate` (`estPrecision`)** | Tổng hợp từ `Matched`, `ManualCorrected`, `NeedsReview`, `RunnerReported`, `Discarded` | Đặt $P = M + R + D$ và $L = M + R$. Khi đó `Match%` $= \text{Round}(\frac{M}{P}\times 100, 1)$; `estPrecision` *(Auto-Tag Rate)* $= \text{Round}(\frac{M}{L}\times 100, 1)$. | • `SEP_FronteEnd_Admin/Com.FPTU.GFA26SE77.RaceDay.AdminWeb/src/api/photo.ts` (**L631–644**) |
+| **ETA Thanh tiến trình OCR** | Poll `GET /photos/queue` mỗi `2.5s` (cửa sổ trượt `45s`) | $r = \frac{\Delta \text{done}}{\Delta t}$; EMA ($\alpha = 0.35$) có kẹp chống nhảy vọt `1.15×`: $\text{ETA}_t = \min\!\big(1.15\,\text{ETA}_{t-1},\; 0.65\,\text{ETA}_{t-1} + 0.35\,\frac{\text{left}}{r}\big)$. | • `SEP_FronteEnd_Admin/Com.FPTU.GFA26SE77.RaceDay.AdminWeb/src/context/PhotographerJobContext.tsx` (**L202–227**) |

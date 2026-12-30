@@ -115,8 +115,8 @@
 
 | Thành phần | Tên model chính xác trong code | Pretrained hay Tự train? | Nguồn tải chính thức | Dataset gốc đã được train | Kích thước & Thông số tham chiếu |
 |---|---|---|---|---|---|
-| **1. Phát hiện người (Person Detection)** | **`yolov8n.pt`** (YOLOv8 Nano, chạy qua thư viện `ultralytics>=8.3.0`) | **Pretrained chính thức** (Ultralytics) | Tự động tải từ GitHub Release chính thức của Ultralytics (`https://github.com/ultralytics/assets/releases`) khi gọi `YOLO("yolov8n.pt")` | **MS COCO 2017** (~118.287 ảnh train, 80 classes). Code chỉ lọc duy nhất `classes=[0]` (**person**). | **3.2M params**, **8.7 GFLOPs**, file ~**6.2 MB**, `mAP50-95 = 37.3%` toàn bộ 80 class trên COCO val2017 (Ultralytics Official Benchmarks). |
-| **2. Nhận diện chữ & số (Scene Text OCR)** | **`PP-OCRv5_mobile_det`** (Detection) + **`en_PP-OCRv5_mobile_rec`** (Recognition), chạy qua `paddleocr>=3.0.0` | **Pretrained chính thức** (Baidu PaddlePaddle / PaddleX) | Tự động tải từ PaddleX Official Model Hub về cache `~/.paddlex/official_models/` (Windows: `%USERPROFILE%\.paddlex\official_models\`) | Bộ dữ liệu nhận dạng chữ cảnh tự nhiên (Scene Text) quy mô lớn của PaddleOCR 3.0, có **data augmentation chuyên cho blur, xoay góc, biến dạng phối cảnh** (*PP-OCRv5 Technical Report*, `arXiv:2507.05595`, 2025). | Bản **Mobile** tối ưu tốc độ CPU: Det dùng **DBNet/DBNet++ + PP-LCNetV3**, Rec dùng **SVTR / CTC-GTC**. Chạy offline hoàn toàn sau lần cache đầu. |
+| **1. Phát hiện người (Person Detection)** | **`yolov8n.pt`** (YOLOv8 Nano, chạy qua thư viện `ultralytics>=8.3.0`) | **Pretrained chính thức** (Ultralytics) | [Ultralytics YOLOv8 Docs — Performance](https://docs.ultralytics.com/models/yolov8/#supported-tasks-and-modes) & [Predict Settings (`conf`, `iou`)](https://docs.ultralytics.com/usage/cfg/#predict-settings) | **MS COCO 2017** (~118.287 ảnh train, 80 classes — [Lin et al. ECCV 2014 PDF, p.4, Sec 3](https://arxiv.org/pdf/1405.0312#page=4)). Code chỉ lọc `classes=[0]` (**person**) tại `detector.py:16, 105`. | **3.2M params**, **8.7 GFLOPs**, file ~**6.2 MB**, `mAP50-95 = 37.3%` (Bảng `Detection (COCO)`, dòng `YOLOv8n`). |
+| **2. Nhận diện chữ & số (Scene Text OCR)** | **`PP-OCRv5_mobile_det`** (Detection) + **`en_PP-OCRv5_mobile_rec`** (Recognition), chạy qua `paddleocr>=3.0.0` | **Pretrained chính thức** (Baidu PaddlePaddle / PaddleX) | [PaddleOCR 3.x Text Detection](https://www.paddleocr.ai/latest/en/version3.x/module_usage/text_detection.html) (`Sec 2`) & [Text Recognition](https://www.paddleocr.ai/latest/en/version3.x/module_usage/text_recognition.html) (`Sec 2` & `Sec 4.2`) | Tập Scene Text đa kịch bản của PaddleOCR 3.0 ([PaddleOCR 3.0 Report PDF — `arXiv:2507.05595`, p.4, Sec 2.1](https://arxiv.org/pdf/2507.05595#page=4): augment blur, rotation, distortion). | Det `4.7 MB` (Hmean `79.0%`, Printed EN `91.0%`) + Rec `~7.5 MB` (Line Acc `85.25%`). Cấu hình tại `config.py:41-43`, `ocr_engine.py:32-53, 148-154`. |
 
 *(Lưu ý tránh nhầm khi Hội đồng nhìn `ultralytics>=8.3`: phiên bản package Python là 8.x, nhưng trọng số nạp vào là **`yolov8n.pt`** — không phải YOLO11 hay YOLO26!)*
 
@@ -176,7 +176,7 @@
 > Phần này trả lời trọn vẹn câu hỏi: **"Công thức này từ đâu ra? Tại sao chọn con số đó? Code nằm ở dòng nào?"**
 
 ### 3.1 Exact Duplicate — SHA-256 (Chống trùng file tuyệt đối)
-- **Bản chất:** Băm mật mã toàn bộ mảng byte của file ảnh thành chuỗi hex 64 ký tự (256-bit) theo chuẩn **NIST FIPS 180-4**.
+- **Bản chất & Link nguồn gốc:** Băm mật mã toàn bộ mảng byte của file ảnh thành chuỗi hex 64 ký tự (256-bit) theo chuẩn **[NIST FIPS PUB 180-4 PDF (Page 25 — Section 6.2 SHA-256)](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf#page=25)**.
 - **2 lớp bảo vệ:**
   1. **Lớp Upload (BE .NET — Persistent DB):** Tính `SHA256.HashData(bytes)` và kiểm tra `photos.ExistsShaAsync(eventId, sha)` trước khi đẩy lên Cloudflare R2 → tiết kiệm băng thông, dung lượng lưu trữ và không tạo bản ghi rác.
   2. **Lớp OCR (Python):** Kiểm tra lại trong `dedupe.py` trước khi chạy AI.
@@ -185,26 +185,27 @@
   - Python: `SEP_Service_Photo/src/app/services/dedupe.py` (**L49–50, L72–77**)
 
 ### 3.2 Near-Duplicate — dHash (Difference Hash) + Khoảng cách Hamming
-- **Bản chất:** Thuật toán băm tri giác (Perceptual Hash) do *Neal Krawetz / Ben Hoyt* phổ biến:
-  1. Chuyển ảnh sang ảnh xám và thu nhỏ về kích thước $9 \times 8$ pixel.
-  2. So sánh từng cặp pixel kề nhau theo chiều ngang: $b_{x,y} = \mathbb{1}[I(x,y) > I(x+1,y)]$ → tạo chuỗi **64 bit** (biểu diễn bằng 16 ký tự hex qua thư viện `imagehash.dhash`).
-  3. Đo khoảng cách Hamming giữa 2 hash:
-     $$d_H(a, b) = \sum_{i=1}^{L} \mathbb{1}[a_i \neq b_i]$$
+- **Bản chất & Link nguồn gốc:**
+  - **Dr. Neal Krawetz (2013):** [The Hacker Factor Blog — *Kind of Like That* (Mục `dHash`)](https://www.hackerfactor.com/blog/index.php?/archives/529-Kind-of-Like-That.html) — thu nhỏ ảnh xám về $9 \times 8$ pixel, so sánh ngang $b_{x,y} = \mathbb{1}[I(x,y) > I(x+1,y)]$ tạo **64 bit** (16 ký tự hex qua [`imagehash.dhash`](https://github.com/JohannesBuchner/imagehash/blob/master/imagehash/__init__.py)); khoảng cách `1–5` là biến thể nén/resize nhẹ, `>= 10` là ảnh khác nhau.
+  - **Ben Hoyt (2017):** [Duplicate image detection with perceptual hashing in Python (Mục `Testing dhash`)](https://benhoyt.com/writings/duplicate-image-detection/) — kiểm chứng thực nghiệm ngưỡng Hamming `<= 5`.
+  - Khoảng cách Hamming:
+    $$d_H(a, b) = \sum_{i=1}^{L} \mathbb{1}[a_i \neq b_i]$$
 - **Con số & Nguồn gốc:**
-  - `NEAR_DUP_HAMMING_MAX = 5` (`config.py:29`).
-  - **Giải thích chọn số 5:** Theo thực nghiệm của *Ben Hoyt* và *Mixpeek* về perceptual hashing, ảnh chụp lại cùng một khung hình bị re-compress JPEG hoặc resize nhẹ chỉ lệch vài ký tự/bit hash; còn 2 tấm ảnh chụp liên tiếp (burst mode) ở góc máy khác của cùng 1 VĐV có sự khác biệt gradient lớn hơn nên **không bị gom nhầm thành duplicate** (đúng nghiệp vụ: 1 VĐV được có nhiều ảnh đẹp ở nhiều góc!).
-  - *Lưu ý kỹ thuật nhỏ trong code (`dedupe.py:59-60`):* hàm `hamming_hex` đang so khớp theo ký tự hex (16 ký tự) chứ không đổi về 64 bit nhị phân — nếu Hội đồng hỏi, có thể nói rõ đây là cài đặt gọn MVP và có thể chuyển sang `bin(int(a,16) ^ int(b,16)).count('1')` để đo chuẩn bit-level.
+  - `NEAR_DUP_HAMMING_MAX = 5` (`SEP_Service_Photo/src/app/core/config.py` **L29**).
+  - **Giải thích chọn số 5:** Ảnh cùng khung hình bị re-compress JPEG hoặc resize nhẹ chỉ lệch `1–5`; còn 2 tấm ảnh chụp liên tiếp (burst mode) khác góc máy của cùng 1 VĐV có khoảng cách lớn hơn nên **không bị gom nhầm** (đúng nghiệp vụ: 1 VĐV có nhiều ảnh đẹp ở nhiều góc).
+  - *Lưu ý kỹ thuật nhỏ trong code (`dedupe.py:59-60`):* hàm `hamming_hex` đang so khớp theo ký tự hex (16 ký tự) chứ không đổi về 64 bit nhị phân — nếu Hội đồng hỏi, nói rõ đây là cài đặt gọn MVP và có thể chuyển sang `bin(int(a,16) ^ int(b,16)).count('1')` để đo chuẩn bit-level.
 - **Vị trí code:** `SEP_Service_Photo/src/app/services/dedupe.py` (**L53–60, L79–86**)
 
 ### 3.3 Blur Gate — Phương sai của Bộ lọc Laplacian (Variance of Laplacian)
 - **Bản chất:** Ảnh sắc nét có nhiều cạnh chuyển độ sáng đột ngột → đạo hàm bậc 2 (Laplacian) có biên độ dao động lớn → **phương sai cao**. Ảnh bị rung tay / out-of-focus làm phẳng các cạnh → **phương sai rất thấp**.
 - **Công thức:**
   $$K = \begin{bmatrix} 0 & 1 & 0 \\ 1 & -4 & 1 \\ 0 & 1 & 0 \end{bmatrix}, \quad L = I_{\text{gray}} * K, \quad \sigma^2_{\text{blur}} = \text{Var}(L)$$
-- **Nguồn gốc học thuật & Lý do chọn số `40.0`:**
-  - Dựa trên bài báo kinh điển **Pech-Pacheco et al. (ICPR 2000)** *"Diatom autofocusing in brightfield microscopy"* và hướng dẫn chuẩn OpenCV / PyImageSearch (2015).
-  - Cài đặt trực tiếp bằng **NumPy `sliding_window_view`** (không cần kéo thêm OpenCV nặng nề).
-  - **Tại sao `BLUR_MIN_VARIANCE = 40.0` chứ không phải `100.0` như tài liệu scan?** Ảnh thể thao chụp bằng ống kính tele khẩu lớn (f/2.8) thường có **hiệu ứng xóa phông (bokeh)** — phần nền mờ chiếm diện tích lớn làm kéo phương sai toàn khung xuống. Đặt ngưỡng **40.0** đủ an toàn để **chỉ loại sớm những ảnh mờ nhòe toàn khung** (tránh tốn công chạy YOLO+OCR vô ích) mà không loại oan ảnh VĐV rõ nét trên nền mờ.
-- **Vị trí code:** `SEP_Service_Photo/src/app/services/quality.py` (**L18–36**), gọi tại `pipeline.py` (**L139–151**)
+- **Link nguồn học thuật & Lý do chọn số `40.0`:**
+  - Nhân Laplacian rời rạc $3 \times 3$: [OpenCV Docs — `cv::Laplacian`](https://docs.opencv.org/4.x/d4/d86/group__imgproc__filter.html#gad78703e4c8fe703d479c1860d76429e6).
+  - Bài báo gốc: **Pech-Pacheco et al. (ICPR 2000)** — [DOI: 10.1109/ICPR.2000.903548](https://doi.org/10.1109/ICPR.2000.903548) (**Section 2.2**) và hệ thống hóa toán học trong **Pertuz et al. (Pattern Recognition 2013)** — [DOI: 10.1016/j.patcog.2012.11.011](https://doi.org/10.1016/j.patcog.2012.11.011) (**Appendix A — `LAPV`**).
+  - Ngưỡng tham chiếu `100.0` cho ảnh phẳng: [PyImageSearch — *Blur detection with OpenCV* (Mục `Implementing blur detection`, `--threshold 100.0`)](https://pyimagesearch.com/2015/09/07/blur-detection-with-opencv/).
+  - **Tại sao `BLUR_MIN_VARIANCE = 40.0` (`config.py:30`) chứ không phải `100.0`?** Ảnh thể thao chụp ống kính tele khẩu lớn (`f/2.8 – f/4`) có **vùng xóa phông (bokeh) chiếm 60–75% khung hình**, kéo phương sai toàn ảnh xuống. Đặt **40.0** (kiểm chứng qua `scripts/smoke_test.py`) giúp chỉ loại sớm ảnh rung nhòe toàn khung mà không loại oan ảnh VĐV nét trên nền bokeh.
+- **Vị trí code:** `SEP_Service_Photo/src/app/core/config.py` (**L30**), `SEP_Service_Photo/src/app/services/quality.py` (**L18–36**), gọi tại `SEP_Service_Photo/src/app/services/pipeline.py` (**L139–151**)
 
 ### 3.4 Tiền xử lý & Chiến lược Multi-band Torso ROI + Early-Exit
 - **Preprocess (`preprocess.py:16–32`):**
@@ -233,32 +234,35 @@
 - **Công thức Nén độ tin cậy (`_report_confidence`, `confidence.py:100–130, 261–265`):**
   $$c_{\text{raw}} = \text{rec\_score} + \text{torso\_bonus}_{\le 0.04} + 0.015 \cdot \mathbb{1}_{\text{looks\_like\_bib}}$$
   $$c_{\text{model}} = \begin{cases} \min(0.95,\; 0.90 + 0.5 \times (c_{\text{raw}} - 0.90)) & \text{nếu } c_{\text{raw}} \ge 0.90 \\ c_{\text{raw}} & \text{ngược lại} \end{cases}$$
-  - **Nguồn lý thuyết:** Mạng nơ-ron sâu thường bị **miscalibration / overconfidence** (*Guo et al., ICML 2017 — "On Calibration of Modern Neural Networks"*). Nén tuyến tính đoạn `[0.90, 1.00] → [0.90, 0.95]` giúp giữ sự phân biệt giữa các mức điểm nhưng không bao giờ tạo ảo giác 100%.
+  - **Link nguồn lý thuyết & tách bạch công thức nhóm:**
+    - Bằng chứng mạng sâu bị **overconfidence** ở bin `0.90–1.00`: **Guo et al. (ICML 2017)** — [arXiv:1706.04599 PDF, Page 1 (`Figure 1` cột phải)](https://arxiv.org/pdf/1706.04599#page=1), nguyên nhân do NLL tại [Page 3 (`Section 3`, `Figure 2`)](https://arxiv.org/pdf/1706.04599#page=3), và điều kiện Temperature Scaling cần *raw logits* $\mathbf{z}_i$ + tập validation tại [Page 6 (`Section 4.2`, `Eq. 9`)](https://arxiv.org/pdf/1706.04599#page=6).
+    - Vì `PaddleOCR` chỉ trả `rec_scores` sau Softmax/CTC (`ocr_engine.py:149, 153`), nhóm tự thiết kế hàm nén tuyến tính `[0.90, 1.00] → [0.90, 0.95]` tại `confidence.py:100-110` và đồng bộ `ReportSoftCap = 0.95` tại `PhotoOcrConfig.cs:24` + `BibConfidenceFusion.cs:43, 67`.
 
 ### 3.6 Công thức Roster-Aware Confidence Fusion (WebAPI — Điểm sáng học thuật!)
 
-> **Nguyên tắc thiết kế (tham chiếu AWS Textract + A2I, ChronoTrack OCR, RaceTagger):** OCR service chỉ đưa ra **gợi ý + điểm thị giác**, còn **WebAPI (sở hữu danh sách BIB đã xác nhận của giải — Confirmed Roster)** mới là nơi quyết định cuối cùng.
+> **Link chuẩn ngành & học thuật:** [C. K. Chow (IEEE TIT 1970, Sec II)](https://doi.org/10.1109/TIT.1970.1054406) · [AWS Textract Best Practices](https://docs.aws.amazon.com/textract/latest/dg/textract-best-practices.html) · [Amazon A2I Conditions](https://docs.aws.amazon.com/sagemaker/latest/dg/a2i-textract-task-type.html) · [ChronoTrack OCR](https://director.chronotrack.com/hc/en-us/articles/360038745651) · [RaceTagger Guide](https://racetagger.cloud/guides/problem-solution/bib-detection-in-marathon-photography).
 
-- **Bước 1 — Tính điểm khớp Roster (`BibConfidenceFusion.Similarity`, `BibConfidenceFusion.cs:134–165`):**
-  - Khoảng cách biên tập **Levenshtein** (1966) chuẩn hóa:
+- **Bước 1 — Tính điểm khớp Roster (`BibConfidenceFusion.Similarity`, `BibConfidenceFusion.cs:163–226`):**
+  - Khoảng cách biên tập **[Levenshtein (1966, Sec 1)](https://nymity.ch/sybilhunting/pdf/Levenshtein1966a.pdf)** chuẩn hóa về $[0, 1]$ theo **[Yujian & Bo (IEEE TPAMI 2007, Sec 2)](https://doi.org/10.1109/TPAMI.2007.1078)** (`BibConfidenceFusion.cs:175–176, 196–226`):
     $$\text{levScore}(a, b) = 1 - \frac{\text{Levenshtein}(a, b)}{\max(|a|, |b|)}$$
-  - Điểm khớp một phần (**Partial / Suffix-Prefix**, dùng khi BIB bị tay che mất chữ đầu, ví dụ đọc được `0001` của BIB `50001`):
+  - Điểm khớp một phần (**Partial / Suffix-Prefix**, `BibConfidenceFusion.cs:179–191`, chặn auto-match nhờ `IsFullStrengthToken` tại `L142–161`):
     $$\text{fragScore}(a, b) = \begin{cases} |a|/|b| & \text{nếu } |a| \ge 3 \text{ và là hậu tố (suffix)} \\ 0.95 \times |a|/|b| & \text{nếu } |a| \ge 3 \text{ và là tiền tố (prefix)} \\ 0 & \text{ngược lại} \end{cases}$$
-  - Lấy $\text{matchScore} = \max(\text{levScore}, \text{fragScore})$. Nếu khớp chính xác hoặc full-strength theo chuẩn `FormatBib` (`A0020`, `210020`) → $\text{matchScore} = 1.0$.
+  - Lấy $\text{matchScore} = \max(\text{levScore}, \text{fragScore})$. Nếu khớp chính xác hoặc full-strength theo chuẩn `FormatBib` (`A0020`, `210020`) → $\text{matchScore} = 1.0$ (`L128–134`).
 
-- **Bước 2 — Phát hiện Xung đột / Mơ hồ (`Ambiguous`, `BibConfidenceFusion.cs:89–96`):**
-  - Nếu có 2 BIB khác nhau trong Roster cùng đạt $\text{matchScore} \ge 0.70$ và chênh lệch giữa ứng viên #1 và #2 nhỏ hơn `0.05` (`AmbiguousDelta = 0.05`) → bật cờ `ambiguous = true` (phạt `-0.08` và **cấm tự động khớp**).
+- **Bước 2 — Phát hiện Xung đột / Mơ hồ (`Ambiguous`, `BibConfidenceFusion.cs:118–125`):**
+  - Cơ sở **Margin Sampling** — [Burr Settles (2009) PDF, Page 13, Sec 2.1, Eq. (2.3)](https://burrsettles.com/pub/settles.activelearning.pdf#page=13): Nếu có 2 BIB khác nhau trong Roster cùng đạt $\text{matchScore} \ge 0.70$ và chênh lệch `best.Score - scored[1].Score < 0.05` (`AmbiguousDelta = 0.05`) → bật cờ `ambiguous = true` (phạt `-0.08` và **cấm tự động khớp**).
 
-- **Bước 3 — Công thức Trộn điểm Tuyến tính có Kẹp trần (`BibConfidenceFusion.Fuse`, `BibConfidenceFusion.cs:13–46`):**
+- **Bước 3 — Công thức Trộn điểm Tuyến tính có Kẹp trần (`BibConfidenceFusion.Fuse`, `BibConfidenceFusion.cs:27–68`):**
+  - Cơ sở **Weighted Sum Rule** — [Kittler et al. (IEEE TPAMI 1998, Sec 3.3)](https://doi.org/10.1109/34.667881):
   $$\text{final} = \min\!\Big(0.95,\;\text{model} + 0.04,\;0.7 \times \text{model} + 0.3 \times \text{match} - 0.08 \cdot \mathbb{1}_{\text{ambiguous}}\Big)$$
-  *(Nếu $\text{model} \ge 0.999$ thì chuẩn hóa về $0.95$ trước khi tính).*
+  *(Nếu $\text{model} \ge 0.999$ thì chuẩn hóa về $0.95$ trước khi tính — `L57–60`; kẹp `model + 0.04` tại `L66`; kẹp trần `0.95` tại `L67`).*
   - **Giải thích từng con số nếu Hội đồng hỏi:**
-    - **Trọng số `0.7 / 0.3`:** Ưu tiên bằng chứng thị giác từ ảnh (`70%`), dùng Roster (`30%`) như lớp xác thực nghiệp vụ (tránh trường hợp OCR nhìn quá mờ nhưng vô tình trùng số trong roster vẫn được điểm cao).
-    - **Trần boost `+0.04` (`MatchBoostMax`):** Khớp roster chỉ được nâng tối đa 4 điểm phần trăm so với điểm thị giác — ví dụ model đọc mờ chỉ `0.75` thì dù khớp roster `1.0`, điểm tối đa cũng chỉ `0.79` (< `0.85`), bắt buộc qua Review!
-    - **Phạt mơ hồ `-0.08` (`AmbiguousPenalty`):** Đủ kéo ứng viên rơi từ vùng `Matched (≥0.85)` xuống `NeedsReview`.
-    - **Trần hiển thị `0.95` (`ReportSoftCap`):** Nhất quán với Python để UI không bao giờ hiển thị "100% chắc chắn".
+    - **Trọng số `0.7 / 0.3` (`PhotoOcrConfig.cs:17–18`):** Ưu tiên bằng chứng thị giác từ ảnh (`70%`), dùng Roster (`30%`) như lớp xác thực nghiệp vụ.
+    - **Trần boost `+0.04` (`MatchBoostMax`, `PhotoOcrConfig.cs:21`):** Khớp roster chỉ nâng tối đa 4 điểm phần trăm so với điểm thị giác — `model` phải đạt tối thiểu **`0.81`** mới qua được cửa `Matched` (`0.85`).
+    - **Phạt mơ hồ `-0.08` (`AmbiguousPenalty`, `PhotoOcrConfig.cs:22`):** Đủ kéo ứng viên rơi từ vùng `Matched (≥0.85)` xuống `NeedsReview`.
+    - **Trần hiển thị `0.95` (`ReportSoftCap`, `PhotoOcrConfig.cs:24`):** Nhất quán với Python để UI không bao giờ hiển thị "100% chắc chắn".
 
-- **Bước 4 — Luật phân luồng 3 nhánh (`ApplyOcrResultCommandHandler.cs:93–135`):**
+- **Bước 4 — Luật phân luồng 3 nhánh (`OcrResultCommand.cs:97–137`):**
 
 | Nhánh trạng thái | Điều kiện toán học chính xác | Ý nghĩa nghiệp vụ |
 |---|---|---|
@@ -282,14 +286,15 @@
 
 | File | Vị trí dòng | Chức năng chính |
 |---|---|---|
-| `RaceDay.Modules.Photo.Api/PhotoModule.cs` | L48–83, L163–172, L302–354 | Endpoint `bulk-upload` (giới hạn 64MB/request, trả `202 Accepted`), `process` (enqueue), và internal callback `/internal/photos/{photoId}/ocr-result` (`X-Service-Key`). |
-| `RaceDay.Modules.Photo.Application/Photos/PhotographerPhotoCommands.cs` | L33–128, L144–223 | `BulkUploadPhotosCommandHandler` (SHA-256 chống trùng + upload R2 song song `SemaphoreSlim(6)` → `Pending`); `ProcessPendingPhotosCommandHandler` (chuyển tối đa 500 ảnh sang `Queued` + `reclaimStuck`). |
-| `RaceDay.Modules.Photo.Infrastructure/Ocr/PhotoOcrWorker.cs` | L18–234 | **`BackgroundService`** chạy nền: tự reclaim ảnh kẹt >4 phút (L71–88), `SemaphoreSlim(WorkerMaxParallel=3)` continuous-fill (L91–130), gọi `OcrClient` và áp kết quả qua MediatR `ApplyOcrResultCommand` (L166–226). |
-| `RaceDay.Modules.Photo.Infrastructure/Repositories/PhotoRepositories.cs` | L100–146 | `ClaimNextQueuedAsync`: câu lệnh SQL **`FOR UPDATE SKIP LOCKED ... RETURNING "Id"`** làm hàng đợi persistent an toàn đa worker. |
+| `RaceDay.Modules.Photo.Api/PhotoModule.cs` | L100, L213, L371 | Endpoint `bulk-upload` (giới hạn 64MB/request, trả `202 Accepted`), `process` (enqueue), và internal callback `/internal/photos/{photoId}/ocr-result` (`X-Service-Key`). |
+| `RaceDay.Modules.Photo.Application/Photos/PhotographerPhotoCommands.cs` | L45–128, L144–223 | `BulkUploadPhotosCommandHandler` (SHA-256 chống trùng L72–78 + upload R2 song song `SemaphoreSlim(6)` → `Pending`); `ProcessPendingPhotosCommandHandler` (chuyển tối đa 500 ảnh sang `Queued` + `reclaimStuck`). |
+| `RaceDay.Modules.Photo.Infrastructure/Ocr/PhotoOcrWorker.cs` | L18–234 | **`BackgroundService`** chạy nền: tự reclaim ảnh kẹt >4 phút (L71–88), `SemaphoreSlim(WorkerMaxParallel=3)` continuous-fill (L91–130), gọi `OcrClient` và áp kết quả qua MediatR `ApplyOcrResultCommand` (L186). |
+| `RaceDay.Modules.Photo.Infrastructure/Repositories/PhotoRepositories.cs` | L100–146, L354–632, L778–803 | `ClaimNextQueuedAsync` (`FOR UPDATE SKIP LOCKED`), `GetEventAnalyticsAsync` + `Percentile` (Hyndman & Fan Def. 7, L624–632), `ReloadForOcrApplyAsync` (idempotent L778). |
 | `RaceDay.Modules.Photo.Infrastructure/Ocr/OcrClient.cs` | L24–99 | Gửi HTTP `POST v1/ocr/jobs` kèm `X-Service-Key`, `threshold_auto`, `threshold_review_min`, `roster_bibs`. |
 | `RaceDay.Modules.Photo.Infrastructure/DependencyInjection.cs` | L31–49 | Cấu hình `HttpClient.Timeout = 3 phút` cho OCR, đăng ký `AddHostedService<PhotoOcrWorker>()`. |
-| `RaceDay.Modules.Photo.Application/Photos/BibConfidenceFusion.cs` | L11–198 | Toàn bộ công thức `Similarity` (Levenshtein + Partial), `Ambiguous`, và `Fuse` (`0.7×model + 0.3×match - penalty`). |
-| `RaceDay.Modules.Photo.Application/Photos/OcrResultCommand.cs` | L29–137 | `ApplyOcrResultCommandHandler`: phân luồng `Matched` / `NeedsReview` / `Discarded` dựa trên Roster + Dual Threshold. |
+| `RaceDay.Modules.Photo.Domain/PhotoOcrConfig.cs` | L15–26 | Singleton cấu hình động toàn hệ thống của Admin (`0.85`, `0.50`, `0.70/0.30`, `+0.04`, `-0.08`, `0.05`, `0.95`, `WorkerMaxParallel = 3`). |
+| `RaceDay.Modules.Photo.Application/Photos/BibConfidenceFusion.cs` | L25–226 | Toàn bộ công thức `Fuse` (L49–68), `FindBest` + `Ambiguous` (L76–137), `IsFullStrengthToken` (L142–161), `Similarity` & `Levenshtein` (L163–226). |
+| `RaceDay.Modules.Photo.Application/Photos/OcrResultCommand.cs` | L30–141 | `ApplyOcrResultCommandHandler`: phân luồng `Matched` (L97–110) / `NeedsReview` (L112–133) / `Discarded` (L134–137). |
 | `RaceDay.Modules.Photo.Domain/PhotoAsset.cs` | L33–296 | State machine của ảnh (`Pending → Queued → Processing → Matched / NeedsReview / Discarded / Failed → ManualCorrected / RunnerReported`) + `IsPublished`. |
 
 ### 4.2 Python OCR Service (`D:\SEP\SEP_Service_Photo\src\`)
@@ -313,7 +318,7 @@
 
 | File | Vị trí dòng | Chức năng chính |
 |---|---|---|
-| `api/photo.ts` | L263–415, L524–615 | Chia lô upload `≤ 20 file / ~40MB`, chạy 2 lô song song, lỗi 1 lô tự tách lẻ từng file cứu ảnh hợp lệ; gọi `processPendingPhotos`; công thức `formatConfidence` & `ocrBatchRates`. |
+| `api/photo.ts` | L362–415, L553, L623–644 | Chia lô upload `≤ 20 file / ~40MB`, chạy 2 lô song song, lỗi 1 lô tự tách lẻ từng file cứu ảnh hợp lệ; gọi `processPendingPhotos`; công thức `formatConfidence` & `ocrBatchRates`. |
 | `context/PhotographerJobContext.tsx` | L151–314 | Thanh tiến trình nổi toàn cục (Portal), lưu `sessionStorage` sống sót qua F5, poll `/photos/queue` mỗi 2.5s, tính ETA bằng sliding-window + EMA, phát hiện stalled >25s. |
 | `app/photographer/upload/page.tsx` | L100–165 | Chặn chuyển trang / cảnh báo `beforeunload` khi đang upload, lọc định dạng JPG/PNG/WebP ≤ 25MB. |
 | `app/photographer/ocr/page.tsx` | L94–160 | Màn hình vận hành OCR (Pending / Failed / Matched / Discarded), xem Analytics thật & nút Khôi phục ảnh bị loại. |
@@ -347,7 +352,7 @@
 
 | ❌ Cấm nói câu này | Vì sao Giám khảo sẽ bẻ ngay lập tức | ✅ Cách nói chuẩn kỹ sư (không ai bẻ được) |
 |---|---|---|
-| *"Độ chính xác (Precision) của AI trên dashboard đang là 90%+"* | Hàm `ocrBatchRates` ở FE Admin (`src/api/photo.ts:610-613`) tính `estPrecision = matched / (matched + review)` — đó **KHÔNG PHẢI Precision** ($\frac{TP}{TP+FP}$), vì ảnh `Matched` bị nhận nhầm vẫn nằm ở tử số! | Gọi đúng tên là **"Tỷ lệ tự động gắn tag (Auto-Tag Rate)"**. Precision thật ($\frac{TP}{TP+FP}$) đo bằng tập Ground Truth có nhãn hoặc theo dõi hậu kiểm qua tỷ lệ khiếu nại `wrong-tag` được duyệt sau giải. |
+| *"Độ chính xác (Precision) của AI trên dashboard đang là 90%+"* | Hàm `ocrBatchRates` ở FE Admin (`src/api/photo.ts:631-644`) tính `estPrecision = matched / (matched + review)` — đó **KHÔNG PHẢI Precision** ($\frac{TP}{TP+FP}$), vì ảnh `Matched` bị nhận nhầm vẫn nằm ở tử số! | Gọi đúng tên là **"Tỷ lệ tự động gắn tag (Auto-Tag Rate)"**. Precision thật ($\frac{TP}{TP+FP}$) đo bằng tập Ground Truth có nhãn hoặc theo dõi hậu kiểm qua tỷ lệ khiếu nại `wrong-tag` được duyệt sau giải. |
 | *"Các ngưỡng `0.85`, `0.50`, `40.0`, `0.7/0.3` là tối ưu nhất"* | Giám khảo ML sẽ hỏi ngay: *"Đâu là bảng Grid Search / ROC Curve / Confusion Matrix trên bao nhiêu nghìn ảnh Ground Truth?"* | Nói thẳng: đây là **ngưỡng khởi điểm bảo thủ theo thực tiễn ngành** (AWS Textract / ChronoTrack / RaceTagger), đã kiểm chứng định tính trên mẫu ảnh giải VN, và hệ thống cho phép **tinh chỉnh động theo từng giải** qua config mà không sửa code. |
 | *"Hệ thống dùng AI tự train / nhận diện được 100%"* | Code dùng pretrained `yolov8n.pt` + `PP-OCRv5_mobile`, và không có OCR nào đạt 100% trên ảnh bị che/gập. | Khẳng định dùng **Pretrained Weights chính thức** + **Domain Pipeline Engineering + Roster Fusion + Human-in-the-loop** (hỗ trợ photographer, giảm 70–85% công gắn tay). |
 | *(Khi demo chọn nhầm ảnh có BIB bắt đầu bằng `20xxxx`, VD `20001`, `2055`)* | Dòng 216 `confidence.py` (`if digits.startswith("20") and len(digits) in {4,5,6}: return True`) đang chặn để tránh năm `2020–2029` ghép watermark → **vô tình chặn luôn BIB thật dạng `20xxxx`**! | Khi demo chọn ảnh BIB không bắt đầu bằng `20` (VD `A0020`, `80183`, `318`, `50001`). Nếu bị soi vào dòng 216, thừa nhận đây là heuristic rule chống watermark năm 202x và cách fix chuẩn là chỉ chặn tập năm `2020–2029` khi **không có trong Roster**. |
@@ -358,15 +363,15 @@
 
 1. **Bẫy `model = 0.80, match = 1.0` tính nhẩm (Toán học Roster Fusion):**
    - Giám khảo có thể nhẩm ngay: $0.7 \times 0.80 + 0.3 \times 1.0 = 0.86 \ge 0.85 \Rightarrow$ *"Vậy ảnh này thành `Matched` đúng không?"*
-   - **Đáp án chính xác: KHÔNG! Vẫn rơi vào `NeedsReview`!** Vì dòng 44 `BibConfidenceFusion.cs` có chốt chặn `Math.Min(final, model + 0.04)` → kết quả bị kẹp ở `0.84 < 0.85`. Muốn đạt `Matched`, điểm thị giác `model` bắt buộc tối thiểu phải từ **`0.81`** trở lên! *(Trả lời đúng điểm này cực kỳ ghi điểm!)*.
+   - **Đáp án chính xác: KHÔNG! Vẫn rơi vào `NeedsReview`!** Vì dòng 66 `BibConfidenceFusion.cs` có chốt chặn `Math.Min(final, model + p.MatchBoostMax)` (`+0.04`) → kết quả bị kẹp ở `0.84 < 0.85`. Muốn đạt `Matched`, điểm thị giác `model` bắt buộc tối thiểu phải từ **`0.81`** trở lên! *(Trả lời đúng điểm này cực kỳ ghi điểm!)*.
 2. **Bẫy Laplacian toàn ảnh vs ảnh xóa phông / hậu cảnh nhiều chi tiết (`quality.py:18-36`):**
    - **Câu xoáy:** *"VĐV chạy bị mờ hoàn toàn nhưng hàng cây phía sau sắc nét thì Laplacian toàn ảnh vẫn cao; ngược lại VĐV nét nhưng nền trời trơn/bokeh thì Laplacian thấp — sao lại tính trên toàn ảnh?"*
    - **Phản hồi chuẩn:** Thừa nhận đúng bản chất toán học của variance toàn ảnh. Vì thế nhóm cố tình đặt ngưỡng **rất thấp (`40.0`)** thay vì `100+` để chỉ loại ca **mờ toàn khung không cứu được**, tránh loại oan ảnh bokeh; và nêu rõ hướng nâng cấp chuẩn là **chuyển phép đo Laplacian vào trong từng crop ROI sau bước YOLO**.
 3. **Bẫy `hamming_hex` đếm ký tự hex thay vì 64-bit (`dedupe.py:59-60`) & duyệt tuyến tính $O(N)$:**
    - **Câu xoáy:** *"dHash chuẩn là 64 bit, sao code lại so từng ký tự hex (`c1 != c2`)? 1 ký tự hex khác nhau có thể lệch tới 4 bit (`0` vs `f`)!"* + *"100.000 ảnh thì vòng `for` kiểm tra dHash có chậm không?"*
    - **Phản hồi chuẩn:** Thừa nhận bản MVP dùng so chuỗi hex cho gọn (`≤ 5/16` ký tự) và duyệt tuyến tính $O(N)$ trong RAM (với < 10.000 ảnh/giải chỉ tốn < 1ms). Khi nâng lên production quy mô lớn: đổi sang **bitwise XOR popcount** (`bin(int(a,16) ^ int(b,16)).count("1")`) và dùng **BK-Tree / Multi-Index Hashing** trên Redis/Postgres.
-4. **Bẫy Ảnh đám đông: 1 người rõ + 1 người mờ (`OcrResultCommand.cs:101-106`):**
-   - **Câu xoáy:** *"Ảnh có 2 VĐV, người 1 `Matched`, người 2 `NeedsReview` — code dòng 101 trả thẳng `Matched` với mình người 1, vậy mất luôn người 2 à?"*
+4. **Bẫy Ảnh đám đông: 1 người rõ + 1 người mờ (`OcrResultCommand.cs:105-110`):**
+   - **Câu xoáy:** *"Ảnh có 2 VĐV, người 1 `Matched`, người 2 `NeedsReview` — code dòng 105 trả thẳng `Matched` với mình người 1, vậy mất luôn người 2 à?"*
    - **Phản hồi chuẩn:** Đúng, đây là **trade-off có chủ đích theo hướng Precision-first** (ưu tiên không để 1 mảng chữ nhiễu/người mờ ở nền kéo cả ảnh chuẩn vào hàng đợi review). Hướng cải tiến ở phase sau là tách trạng thái review theo **từng tag** thay vì gộp ở cấp độ cả ảnh.
 
 ---
@@ -384,7 +389,7 @@
    - **Hướng nâng cấp chuẩn production:** Chuyển sang **Direct-to-R2 bằng Presigned Upload URL** (FE upload thẳng file ảnh lên Cloudflare R2, WebAPI chỉ nhận metadata + URL → giảm 95% RAM & băng thông cho WebAPI). Tương tự cho `DownloadPhotoQueryHandler` (hiện proxy `byte[]` qua WebAPI để tránh CORS → production đổi sang cấu hình CORS R2 hoặc Presigned Download URL).
 4. **Bẫy `reclaimStuck` (2 phút) vs `HttpClient.Timeout` (3 phút) & Idempotency:**
    - Tự động reclaim của Worker là **4 phút** (`> 3 phút` timeout — an toàn), còn nút reclaim thủ công của Photographer là **2 phút** (`< 3 phút` — có thể kích hoạt chạy lại 1 ảnh đang xử lý chậm).
-   - **Điểm cứu gỡ cực hay trong code:** `ApplyOcrResultCommandHandler` gọi `ReloadForOcrApplyAsync` (`PhotoRepositories.cs:609-634`) thực hiện `ExecuteDeleteAsync` xóa tag cũ trước khi chèn tag mới → **đảm bảo Idempotent** (không bao giờ bị nhân đôi tag rác dù bị chạy trùng 2 lần!).
+   - **Điểm cứu gỡ cực hay trong code:** `ApplyOcrResultCommandHandler` gọi `ReloadForOcrApplyAsync` (`PhotoRepositories.cs:778-803`) thực hiện `ExecuteDeleteAsync` xóa tag cũ trước khi chèn tag mới → **đảm bảo Idempotent** (không bao giờ bị nhân đôi tag rác dù bị chạy trùng 2 lần!).
 5. **Bẫy Roster Cache trong 1 Wave (`PhotoOcrWorker.cs:90`):**
    - Trong 1 wave dài, `rosterCache` gửi sang Python chỉ làm **hint**, còn bước quyết định cuối cùng tại `ApplyOcrResultCommandHandler.cs:54` **luôn query lại Roster mới nhất từ DB** → VĐV mới được cấp BIB giữa wave vẫn được nhận diện chuẩn xác!
 
